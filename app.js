@@ -17,13 +17,13 @@ const partialPayment = get('partial-payment');
 const fullPayment = get('full-payment');
 const creditDialog = get('credit-dialog');
 const neighborInput = get('neighbor');
-const neighborToggle = get('neighbor-toggle');
-const neighborOptions = get('neighbor-options');
+const creditPicker = createNeighborPicker(neighborInput, () => showError(get('form-error'), ''));
+const paymentPicker = createNeighborPicker(paymentNeighbor, selectPaymentNeighbor);
 const backupDialog = get('backup-dialog');
 let database;
 let records = [];
 let payments = [];
-let neighborNames = [];
+let registeredNeighbors = new Map();
 let currentBalances = new Map();
 let paymentDraft;
 let rendered = 0;
@@ -146,14 +146,13 @@ async function refreshRecords() {
   refreshMonthOptions();
   const neighbors = new Map(records.map(({ neighbor }) => [neighborKey(neighbor), neighbor]));
   const sorted = [...neighbors].sort((a, b) => a[1].localeCompare(b[1], 'es-CL'));
-  neighborNames = sorted.map(([, name]) => name);
-  neighborToggle.hidden = neighborNames.length === 0;
-  if (!neighborOptions.hidden) showNeighborOptions();
-  for (const [select, placeholder] of [[neighborFilter, 'Todos los vecinos'], [paymentNeighbor, 'Selecciona un vecino']]) {
-    const value = select.value;
-    select.replaceChildren(new Option(placeholder, ''), ...sorted.map(([key, name]) => new Option(name, key)));
-    select.value = neighbors.has(value) ? value : '';
-  }
+  registeredNeighbors = new Map(sorted);
+  const names = [...registeredNeighbors.values()];
+  creditPicker.setNames(names);
+  paymentPicker.setNames(names);
+  const selected = neighborFilter.value;
+  neighborFilter.replaceChildren(new Option('Todos los vecinos', ''), ...sorted.map(([key, name]) => new Option(name, key)));
+  neighborFilter.value = registeredNeighbors.has(selected) ? selected : '';
   showError(get('load-error'), '');
   renderPaymentControls();
   renderHistory();
@@ -164,9 +163,12 @@ function renderPaymentControls() {
   const canPay = balance > 0n;
   const partial = paymentDraft?.kind !== 'full';
   get('payment-balance').textContent = paymentDraft ? money(balance) : '—';
-  showError(get('payment-description'), paymentDraft && !canPay ? 'Este vecino no tiene saldo pendiente.' : '');
+  let description = '';
+  if (paymentDraft && !canPay) description = 'Este vecino no tiene saldo pendiente.';
+  if (!paymentDraft && paymentNeighbor.value.trim()) description = 'Elige un vecino registrado del listado.';
+  showError(get('payment-description'), description);
   get('payment-options').hidden = !canPay;
-  paymentNeighbor.disabled = writePending;
+  paymentPicker.setDisabled(writePending);
   get('close-payment').disabled = writePending;
   partialPayment.disabled = writePending || balance <= 1n;
   fullPayment.disabled = writePending || !canPay;
@@ -182,10 +184,11 @@ function renderPaymentControls() {
 }
 
 function selectPaymentNeighbor() {
-  const key = paymentNeighbor.value;
+  const key = neighborKey(paymentNeighbor.value);
+  const neighbor = registeredNeighbors.get(key);
   const balance = currentBalances.get(key) ?? 0n;
-  paymentDraft = key ? {
-    key, balance, neighbor: paymentNeighbor.selectedOptions[0].text,
+  paymentDraft = neighbor ? {
+    key, balance, neighbor,
     kind: balance === 1n ? 'full' : 'partial'
   } : undefined;
   paymentAmount.value = '';
@@ -194,11 +197,11 @@ function selectPaymentNeighbor() {
 }
 
 get('open-payments').addEventListener('click', () => {
-  if (neighborFilter.value) paymentNeighbor.value = neighborFilter.value;
+  if (neighborFilter.value) paymentNeighbor.value = registeredNeighbors.get(neighborFilter.value);
   selectPaymentNeighbor();
   paymentDialog.showModal();
 });
-paymentNeighbor.addEventListener('change', selectPaymentNeighbor);
+paymentDialog.addEventListener('close', () => paymentPicker.close());
 get('payment-form').addEventListener('change', ({ target }) => {
   if (target.name !== 'payment-kind' || !paymentDraft) return;
   paymentDraft.kind = target.value;
@@ -284,86 +287,111 @@ function resetForm() {
   addProduct();
 }
 
-function setNeighborOptionsOpen(open) {
-  neighborOptions.hidden = !open;
-  neighborInput.setAttribute('aria-expanded', String(open));
-  neighborToggle.setAttribute('aria-expanded', String(open));
-  neighborToggle.setAttribute('aria-label', open ? 'Ocultar vecinos registrados' : 'Mostrar vecinos registrados');
-  neighborInput.removeAttribute('aria-activedescendant');
-}
-
 function searchKey(name) {
   return neighborKey(name).normalize('NFD').replace(/\p{M}/gu, '');
 }
 
-function showNeighborOptions(query = neighborInput.value) {
-  const terms = searchKey(query).split(' ');
-  const matches = neighborNames.filter((name) => {
-    const searchable = searchKey(name);
-    return terms.every((term) => searchable.includes(term));
-  });
-  const options = matches.map((name, index) => {
-    const option = document.createElement('li');
-    option.id = `neighbor-option-${index}`;
-    option.setAttribute('role', 'option');
-    option.setAttribute('aria-selected', 'false');
-    option.textContent = name;
-    return option;
-  });
-  neighborOptions.replaceChildren(...options);
-  setNeighborOptionsOpen(options.length > 0);
-}
+function createNeighborPicker(input, onValueChange) {
+  const toggle = input.parentElement.querySelector('button');
+  const list = get(input.getAttribute('aria-controls'));
+  let names = [];
 
-function selectNeighbor(option) {
-  neighborInput.value = option.textContent;
-  neighborInput.focus();
-  setNeighborOptionsOpen(false);
-  showError(get('form-error'), '');
-}
-
-neighborInput.addEventListener('input', () => showNeighborOptions());
-neighborInput.addEventListener('keydown', (event) => {
-  if (event.isComposing) return;
-  const selected = neighborInput.getAttribute('aria-activedescendant');
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault();
-    if (neighborOptions.hidden) showNeighborOptions();
-    if (neighborOptions.hidden) return;
-    const options = [...neighborOptions.children];
-    const index = options.findIndex((option) => option.id === selected);
-    const next = event.key === 'ArrowDown'
-      ? Math.min(index + 1, options.length - 1)
-      : index < 0 ? options.length - 1 : Math.max(0, index - 1);
-    options[index]?.setAttribute('aria-selected', 'false');
-    options[next].setAttribute('aria-selected', 'true');
-    neighborInput.setAttribute('aria-activedescendant', options[next].id);
-    options[next].scrollIntoView({ block: 'nearest' });
-  } else if (event.key === 'Enter' && selected) {
-    event.preventDefault();
-    selectNeighbor(get(selected));
-  } else if (event.key === 'Escape' && !neighborOptions.hidden) {
-    event.preventDefault();
-    setNeighborOptionsOpen(false);
+  function setOpen(open) {
+    list.hidden = !open;
+    input.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', open ? 'Ocultar vecinos registrados' : 'Mostrar vecinos registrados');
+    input.removeAttribute('aria-activedescendant');
   }
-});
-neighborInput.addEventListener('blur', () => setNeighborOptionsOpen(false));
-neighborToggle.addEventListener('mousedown', (event) => event.preventDefault());
-neighborToggle.addEventListener('click', () => {
-  const open = !neighborOptions.hidden;
-  neighborInput.focus();
-  if (open) setNeighborOptionsOpen(false);
-  else showNeighborOptions('');
-});
-neighborOptions.addEventListener('mousedown', (event) => event.preventDefault());
-neighborOptions.addEventListener('click', ({ target }) => {
-  const option = target.closest('[role="option"]');
-  if (option) selectNeighbor(option);
-});
+
+  function showOptions(query = input.value) {
+    const terms = searchKey(query).split(' ');
+    const matches = names.filter((name) => {
+      const searchable = searchKey(name);
+      return terms.every((term) => searchable.includes(term));
+    });
+    const options = matches.map((name, index) => {
+      const option = document.createElement('li');
+      option.id = `${input.id}-option-${index}`;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      option.textContent = name;
+      return option;
+    });
+    list.replaceChildren(...options);
+    setOpen(options.length > 0);
+  }
+
+  function selectOption(option) {
+    input.value = option.textContent;
+    input.focus();
+    setOpen(false);
+    onValueChange();
+  }
+
+  input.addEventListener('input', () => {
+    showOptions();
+    onValueChange();
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    const selected = input.getAttribute('aria-activedescendant');
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (list.hidden) showOptions();
+      if (list.hidden) return;
+      const options = [...list.children];
+      const index = options.findIndex((option) => option.id === selected);
+      const next = event.key === 'ArrowDown'
+        ? Math.min(index + 1, options.length - 1)
+        : index < 0 ? options.length - 1 : Math.max(0, index - 1);
+      options[index]?.setAttribute('aria-selected', 'false');
+      options[next].setAttribute('aria-selected', 'true');
+      input.setAttribute('aria-activedescendant', options[next].id);
+      options[next].scrollIntoView({ block: 'nearest' });
+    } else if (event.key === 'Enter' && selected) {
+      event.preventDefault();
+      selectOption(get(selected));
+    } else if (event.key === 'Escape' && !list.hidden) {
+      event.preventDefault();
+      setOpen(false);
+    }
+  });
+  input.addEventListener('blur', () => setOpen(false));
+  toggle.addEventListener('mousedown', (event) => event.preventDefault());
+  toggle.addEventListener('click', () => {
+    const open = !list.hidden;
+    input.focus();
+    if (open) setOpen(false);
+    else showOptions('');
+  });
+  list.addEventListener('mousedown', (event) => event.preventDefault());
+  list.addEventListener('click', ({ target }) => {
+    const option = target.closest('[role="option"]');
+    if (option) selectOption(option);
+  });
+
+  return {
+    setNames(values) {
+      names = values;
+      toggle.hidden = names.length === 0;
+      if (!list.hidden) showOptions();
+    },
+    setDisabled(disabled) {
+      input.disabled = disabled;
+      toggle.disabled = disabled;
+      if (disabled) setOpen(false);
+    },
+    close() {
+      setOpen(false);
+    }
+  };
+}
 
 creditDialog.addEventListener('cancel', (event) => {
   if (writePending) event.preventDefault();
 });
-creditDialog.addEventListener('close', () => setNeighborOptionsOpen(false));
+creditDialog.addEventListener('close', () => creditPicker.close());
 
 form.addEventListener('input', () => {
   showError(get('form-error'), '');
@@ -389,7 +417,7 @@ form.addEventListener('submit', async (event) => {
   }
 
   showError(get('form-error'), '');
-  setNeighborOptionsOpen(false);
+  creditPicker.close();
   setBusy(true);
   try {
     await addRecord(database, record);
