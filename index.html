@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="description" content="Registra y consulta los fiados de tu negocio.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+  <title>Fiados · Cuaderno de almacén</title>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="i-book" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="3"/><path d="M9 3v18M3 8h4m-4 4h4m-4 4h4m6-7h3m-3 4h3"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9m-9 4h4"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M12 6v7m-2.5-2.5L12 13l2.5-2.5M11 18h2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 8V7a2 2 0 0 1 1.5-2L16 2m5 8h-5a2.5 2.5 0 0 0 0 5h5"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm4 5h6m-6 4h6m-6 4h3"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 5a3 3 0 0 1 0 6m2 3a4 4 0 0 1 3 4v2"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+  </svg>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Navegación">
+      <a class="brand" href="./"><span class="brand-icon"><svg><use href="#i-book"/></svg></span><span><strong>Fiados</strong><small>Cuaderno de almacén</small></span></a>
+      <nav class="nav">
+        <a class="nav-link selected" href="#registro" aria-current="page"><svg><use href="#i-grid"/></svg><span>Registro</span></a>
+        <button class="nav-link" id="backup-button"><svg><use href="#i-archive"/></svg><span>Respaldo</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <button class="nav-link" id="install-button"><svg><use href="#i-install"/></svg><span>Instalar app</span></button>
+        <p class="privacy"><svg><use href="#i-lock"/></svg>Datos en este dispositivo</p>
+      </div>
+    </aside>
+
+    <main id="registro" class="workspace">
+      <header class="page-heading">
+        <div><h1>Registro de fiados</h1><p>Consulta y anota las compras fiadas de tu almacén.</p></div>
+        <button type="button" id="new-credit" class="button primary"><svg><use href="#i-plus"/></svg>Nuevo fiado</button>
+      </header>
+
+      <section class="metrics" aria-label="Resumen del período" aria-live="polite">
+        <article class="metric metric-primary"><div class="metric-icon"><svg><use href="#i-wallet"/></svg></div><div><p>Total fiado</p><strong id="total-credit">$0</strong></div></article>
+        <article class="metric"><div class="metric-icon lavender"><svg><use href="#i-receipt"/></svg></div><div><p>Fiados registrados</p><strong id="credit-count">0</strong></div></article>
+        <article class="metric"><div class="metric-icon green"><svg><use href="#i-people"/></svg></div><div><p>Vecinos</p><strong id="neighbor-count">0</strong></div></article>
+      </section>
+
+      <div class="columns">
+        <section class="panel history" aria-labelledby="history-title">
+          <div class="panel-heading history-heading">
+            <h2 id="history-title">Historial</h2>
+            <label class="month-control">
+              <svg><use href="#i-calendar"/></svg>
+              <span class="sr-only">Filtrar por mes</span>
+              <select id="month-filter"><option value="">Todos los meses</option></select>
+              <svg class="select-chevron"><use href="#i-chevron"/></svg>
+            </label>
+          </div>
+          <p id="load-error" class="inline-error" role="alert" hidden></p>
+          <div id="credit-list" class="credit-list"></div>
+          <div id="empty-state" class="empty" hidden>
+            <span class="empty-icon"><svg><use href="#i-receipt"/></svg></span>
+            <h3 id="empty-title">Aún no hay fiados</h3>
+            <p id="empty-description">Los fiados que anotes aparecerán aquí.</p>
+            <button type="button" id="empty-action" class="button secondary"><svg><use href="#i-plus"/></svg>Anotar un fiado</button>
+          </div>
+        </section>
+
+        <section class="panel entry" id="entry" aria-labelledby="form-title">
+          <div class="panel-heading">
+            <div class="entry-title"><span class="metric-icon lavender"><svg><use href="#i-plus"/></svg></span><h2 id="form-title">Nuevo fiado</h2></div>
+            <button type="button" class="icon-button mobile-close" id="close-entry" aria-label="Cerrar formulario"><svg><use href="#i-close"/></svg></button>
+          </div>
+          <form id="credit-form">
+            <label class="field">Nombre del vecino
+              <input id="neighbor" name="neighbor" placeholder="Ej. Camila Soto" maxlength="100" required autocomplete="off" list="neighbor-names">
+              <datalist id="neighbor-names"></datalist>
+            </label>
+            <label class="field date-field">Fecha
+              <input id="credit-date" name="credit-date" type="date" min="0001-01-01" max="9999-12-31" required>
+            </label>
+            <fieldset class="products">
+              <legend>Productos</legend>
+              <div id="product-lines"></div>
+              <button type="button" id="add-product" class="text-button"><svg><use href="#i-plus"/></svg>Agregar producto</button>
+            </fieldset>
+            <div class="entry-total"><span>Total del fiado</span><output id="entry-total">$0</output></div>
+            <p id="form-error" class="inline-error" role="alert" hidden></p>
+            <button type="submit" id="save-credit" class="button primary save-button" disabled>Guardar fiado</button>
+          </form>
+        </section>
+      </div>
+      <p id="notice" class="notice" role="status"></p>
+    </main>
+  </div>
+
+  <template id="product-template">
+    <div class="product-line">
+      <label class="product-name"><span class="sr-only">Producto</span><input class="item-name" placeholder="Ej. Pan" maxlength="100" required></label>
+      <label class="product-price"><span class="sr-only">Precio en pesos</span><span class="currency" aria-hidden="true">$</span><input class="item-price" placeholder="0" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="10" required></label>
+      <button type="button" class="icon-button remove-product" aria-label="Quitar producto"><svg><use href="#i-close"/></svg></button>
+    </div>
+  </template>
+  <template id="credit-template">
+    <details class="credit">
+      <summary>
+        <span class="avatar" aria-hidden="true"></span>
+        <span class="credit-description"><strong class="credit-name"></strong><small class="credit-meta"></small></span>
+        <strong class="credit-total"></strong>
+        <svg class="credit-chevron"><use href="#i-chevron"/></svg>
+      </summary>
+      <ul class="credit-products"></ul>
+    </details>
+  </template>
+  <dialog id="backup-dialog" aria-labelledby="backup-title">
+    <div class="dialog-heading"><h2 id="backup-title">Respaldo de fiados</h2><form method="dialog"><button class="icon-button" aria-label="Cerrar respaldo"><svg><use href="#i-close"/></svg></button></form></div>
+    <p>Descarga una copia de todos tus fiados o recupera los registros de una copia anterior. Los fiados que ya estén guardados se conservarán.</p>
+    <div class="dialog-actions"><button type="button" class="button secondary" id="import-button" disabled>Importar copia</button><button type="button" class="button primary" id="export-button" disabled>Descargar copia</button></div>
+    <input id="import-file" type="file" accept=".json,application/json" hidden>
+    <p id="backup-status" class="dialog-status" role="status"></p>
+  </dialog>
+  <dialog id="install-dialog" aria-labelledby="install-title">
+    <div class="dialog-heading"><h2 id="install-title">Instalar Fiados</h2><form method="dialog"><button class="icon-button" aria-label="Cerrar instalación"><svg><use href="#i-close"/></svg></button></form></div>
+    <p><strong>iPhone:</strong> abre Fiados en Safari, toca Compartir y elige «Añadir a pantalla de inicio».</p>
+    <p><strong>Android:</strong> abre Fiados en Chrome y elige «Instalar aplicación» o «Añadir a pantalla de inicio» en el menú.</p>
+  </dialog>
+</body>
+</html>
