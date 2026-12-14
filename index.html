@@ -54,15 +54,43 @@
       </section>
 
       <div class="columns">
+        <div class="activity">
+        <section class="panel payments" aria-labelledby="payments-title">
+          <div class="payment-heading">
+            <span class="metric-icon green"><svg><use href="#i-wallet"/></svg></span>
+            <div><h2 id="payments-title">Abonos y pagos</h2><p>Saldo del vecino de todos los meses</p></div>
+          </div>
+          <div class="payment-controls">
+            <label class="select-control">
+              <svg><use href="#i-people"/></svg>
+              <span class="sr-only">Vecino para registrar el pago</span>
+              <select id="payment-neighbor"><option value="">Selecciona un vecino</option></select>
+              <svg class="select-chevron"><use href="#i-chevron"/></svg>
+            </label>
+            <div class="payment-balance"><span>Saldo pendiente</span><strong id="payment-balance" aria-live="polite">—</strong></div>
+          </div>
+          <div class="payment-actions">
+            <button type="button" class="button secondary" id="partial-payment" disabled>Abonar</button>
+            <button type="button" class="button primary" id="full-payment" disabled>Pagar total</button>
+          </div>
+        </section>
         <section class="panel history" aria-labelledby="history-title">
           <div class="panel-heading history-heading">
             <h2 id="history-title">Historial</h2>
-            <label class="month-control">
-              <svg><use href="#i-calendar"/></svg>
-              <span class="sr-only">Filtrar por mes</span>
-              <select id="month-filter"><option value="">Todos los meses</option></select>
-              <svg class="select-chevron"><use href="#i-chevron"/></svg>
-            </label>
+            <div class="history-filters">
+              <label class="select-control">
+                <svg><use href="#i-calendar"/></svg>
+                <span class="sr-only">Filtrar por mes</span>
+                <select id="month-filter"><option value="">Todos los meses</option></select>
+                <svg class="select-chevron"><use href="#i-chevron"/></svg>
+              </label>
+              <label class="select-control">
+                <svg><use href="#i-people"/></svg>
+                <span class="sr-only">Filtrar por vecino</span>
+                <select id="neighbor-filter"><option value="">Todos los vecinos</option></select>
+                <svg class="select-chevron"><use href="#i-chevron"/></svg>
+              </label>
+            </div>
           </div>
           <p id="load-error" class="inline-error" role="alert" hidden></p>
           <div id="credit-list" class="credit-list"></div>
@@ -73,6 +101,7 @@
             <button type="button" id="empty-action" class="button secondary"><svg><use href="#i-plus"/></svg>Anotar un fiado</button>
           </div>
         </section>
+        </div>
 
         <section class="panel entry" id="entry" aria-labelledby="form-title">
           <div class="panel-heading">
@@ -120,6 +149,24 @@
       <ul class="credit-products"></ul>
     </details>
   </template>
+  <template id="payment-template">
+    <div class="payment-row">
+      <span class="avatar green" aria-hidden="true"><svg><use href="#i-wallet"/></svg></span>
+      <span class="credit-description"><strong class="credit-name"></strong><small class="credit-meta"></small></span>
+      <strong class="credit-total"></strong>
+    </div>
+  </template>
+  <dialog id="payment-dialog" aria-labelledby="payment-title">
+    <div class="dialog-heading"><h2 id="payment-title">Registrar pago</h2><form method="dialog"><button class="icon-button" aria-label="Cerrar pago"><svg><use href="#i-close"/></svg></button></form></div>
+    <p id="payment-description"></p>
+    <form id="payment-form">
+      <label class="field" id="payment-amount-field">Monto del abono en pesos
+        <input id="payment-amount" inputmode="numeric" pattern="[0-9]+" maxlength="30" placeholder="Ej. 2000">
+      </label>
+      <p id="payment-error" class="inline-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button primary" id="confirm-payment">Guardar pago</button></div>
+    </form>
+  </dialog>
   <dialog id="backup-dialog" aria-labelledby="backup-title">
     <div class="dialog-heading"><h2 id="backup-title">Respaldo de fiados</h2><form method="dialog"><button class="icon-button" aria-label="Cerrar respaldo"><svg><use href="#i-close"/></svg></button></form></div>
     <p>Descarga una copia de todos tus fiados o recupera los registros de una copia anterior. Los fiados que ya estén guardados se conservarán.</p>

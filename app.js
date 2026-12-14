@@ -1,17 +1,25 @@
 import {
-  addRecords, creditTotal, maxProducts, money, neighborKey, openDatabase, parseBackup,
-  parsePrice, readRecords, readableDate, readableMonth, today, validateRecord
+  addPayment, addRecord, balances, creditTotal, importLedger, maxProducts, money,
+  neighborKey, openDatabase, parseBackup, parsePaymentAmount, parsePrice, PaymentError,
+  readLedger, readableDate, readableMonth, today, validateRecord
 } from './records.js';
 
 const get = (id) => document.getElementById(id);
 const form = get('credit-form');
 const productLines = get('product-lines');
 const monthFilter = get('month-filter');
+const neighborFilter = get('neighbor-filter');
+const paymentNeighbor = get('payment-neighbor');
+const paymentDialog = get('payment-dialog');
+const paymentAmount = get('payment-amount');
 const entry = get('entry');
 const backupDialog = get('backup-dialog');
 const mobile = matchMedia('(max-width: 850px)');
 let database;
 let records = [];
+let payments = [];
+let currentBalances = new Map();
+let paymentDraft;
 let rendered = 0;
 let writePending = false;
 let installEvent;
@@ -33,12 +41,22 @@ function setBusy(busy) {
   for (const id of ['save-credit', 'import-button', 'export-button']) {
     get(id).disabled = busy || !database;
   }
+  renderPaymentControls();
+}
+
+function entryId() {
+  return `${Date.now()}-${crypto.randomUUID()}`;
+}
+
+function paymentName(kind) {
+  return kind === 'full' ? 'Pago total' : 'Abono';
 }
 
 function refreshMonthOptions() {
   const current = today().slice(0, 7);
   const selected = monthFilter.value || (monthFilter.options.length === 1 ? current : '');
-  const months = new Set([current, ...records.map(({ date }) => date.slice(0, 7))]);
+  const dates = records.concat(payments).map(({ date }) => date.slice(0, 7));
+  const months = new Set([current, ...dates]);
   if (selected) months.add(selected);
 
   monthFilter.replaceChildren(new Option('Todos los meses', ''));
@@ -50,11 +68,15 @@ function refreshMonthOptions() {
 
 function renderHistory() {
   const selectedMonth = monthFilter.value;
-  const visible = records.filter(({ date }) => date.startsWith(selectedMonth));
+  const selectedNeighbor = neighborFilter.value;
+  const matches = ({ date, neighbor }) => date.startsWith(selectedMonth)
+    && (!selectedNeighbor || neighborKey(neighbor) === selectedNeighbor);
+  const visibleCredits = records.filter(matches);
+  const visible = visibleCredits.concat(payments.filter(matches));
   visible.sort((first, second) => second.date.localeCompare(first.date) || second.id.localeCompare(first.id));
 
-  get('total-credit').textContent = money(visible.reduce((total, record) => total + BigInt(creditTotal(record)), 0n));
-  get('credit-count').textContent = visible.length;
+  get('total-credit').textContent = money(visibleCredits.reduce((total, record) => total + BigInt(creditTotal(record)), 0n));
+  get('credit-count').textContent = visibleCredits.length;
   get('neighbor-count').textContent = new Set(visible.map(({ neighbor }) => neighborKey(neighbor))).size;
 
   const list = get('credit-list');
@@ -62,6 +84,14 @@ function renderHistory() {
   const fragment = document.createDocumentFragment();
 
   for (const record of visible) {
+    if ('amount' in record) {
+      const row = get('payment-template').content.cloneNode(true);
+      row.querySelector('.credit-name').textContent = record.neighbor;
+      row.querySelector('.credit-meta').textContent = `${readableDate(record.date)} · ${paymentName(record.kind)}`;
+      row.querySelector('.credit-total').textContent = `−${money(BigInt(record.amount))}`;
+      fragment.append(row);
+      continue;
+    }
     const row = get('credit-template').content.cloneNode(true);
     const detail = row.querySelector('details');
     detail.dataset.id = record.id;
@@ -88,25 +118,117 @@ function renderHistory() {
   list.replaceChildren(fragment);
 
   get('empty-state').hidden = visible.length > 0;
-  const filtered = Boolean(selectedMonth && records.length);
-  get('empty-title').textContent = filtered ? 'Sin fiados en este mes' : 'Aún no hay fiados';
-  get('empty-description').textContent = filtered ? 'Puedes consultar los registros de otros meses.' : 'Los fiados que anotes aparecerán aquí.';
-  get('empty-action').textContent = filtered ? 'Ver todos los meses' : 'Anotar un fiado';
+  const filtered = Boolean((selectedMonth || selectedNeighbor) && records.length);
+  get('empty-title').textContent = filtered ? 'Sin movimientos para estos filtros' : 'Aún no hay fiados';
+  get('empty-description').textContent = filtered ? 'Elige otro mes o vecino para consultar sus movimientos.' : 'Los fiados que anotes aparecerán aquí.';
+  get('empty-action').textContent = filtered ? 'Quitar filtros' : 'Anotar un fiado';
   get('empty-action').dataset.action = filtered ? 'all' : 'new';
 }
 
 async function refreshRecords() {
   const request = ++rendered;
-  const stored = await readRecords(database);
+  const stored = await readLedger(database);
   if (request !== rendered) return;
-  records = stored;
+  ({ records, payments } = stored);
+  currentBalances = balances(records, payments);
   refreshMonthOptions();
   const neighbors = new Map(records.map(({ neighbor }) => [neighborKey(neighbor), neighbor]));
-  get('neighbor-names').replaceChildren(...Array.from(neighbors.values()).sort((a, b) => a.localeCompare(b, 'es-CL'))
-    .map((neighbor) => new Option(neighbor)));
+  const sorted = [...neighbors].sort((a, b) => a[1].localeCompare(b[1], 'es-CL'));
+  get('neighbor-names').replaceChildren(...sorted.map(([, name]) => new Option(name)));
+  for (const [select, placeholder] of [[neighborFilter, 'Todos los vecinos'], [paymentNeighbor, 'Selecciona un vecino']]) {
+    const value = select.value;
+    select.replaceChildren(new Option(placeholder, ''), ...sorted.map(([key, name]) => new Option(name, key)));
+    select.value = neighbors.has(value) ? value : '';
+  }
   showError(get('load-error'), '');
+  renderPaymentControls();
   renderHistory();
 }
+
+function renderPaymentControls() {
+  const key = paymentNeighbor.value;
+  const balance = currentBalances.get(key) ?? 0n;
+  get('payment-balance').textContent = key ? money(balance) : '—';
+  get('partial-payment').disabled = !database || writePending || balance <= 1n;
+  get('full-payment').disabled = !database || writePending || balance <= 0n;
+  get('confirm-payment').disabled = writePending || !paymentDraft
+    || paymentDraft.balance <= (paymentDraft.kind === 'full' ? 0n : 1n);
+}
+
+function renderPaymentDraft() {
+  const { kind, neighbor, balance } = paymentDraft;
+  const partial = kind === 'partial';
+  get('payment-title').textContent = partial ? 'Registrar abono' : 'Pagar total';
+  get('payment-description').textContent = partial
+    ? `${neighbor} tiene un saldo de ${money(balance)}. Ingresa un monto menor al saldo.`
+    : `Confirma el pago de ${money(balance)} para saldar la deuda de ${neighbor}.`;
+  get('payment-amount-field').hidden = !partial;
+  paymentAmount.required = partial;
+  paymentAmount.disabled = !partial;
+  get('confirm-payment').textContent = partial ? 'Guardar abono' : 'Confirmar pago total';
+  renderPaymentControls();
+}
+
+function openPayment(kind) {
+  const key = paymentNeighbor.value;
+  paymentDraft = { kind, key, neighbor: paymentNeighbor.selectedOptions[0].text, balance: currentBalances.get(key) };
+  paymentAmount.value = '';
+  showError(get('payment-error'), '');
+  renderPaymentDraft();
+  paymentDialog.showModal();
+  if (kind === 'partial') paymentAmount.focus();
+}
+
+paymentNeighbor.addEventListener('change', renderPaymentControls);
+get('partial-payment').addEventListener('click', () => openPayment('partial'));
+get('full-payment').addEventListener('click', () => openPayment('full'));
+paymentAmount.addEventListener('input', () => showError(get('payment-error'), ''));
+paymentDialog.addEventListener('close', () => {
+  paymentDraft = undefined;
+  if (!document.activeElement || document.activeElement === document.body) paymentNeighbor.focus();
+});
+get('payment-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!database || writePending || !paymentDraft) return;
+
+  const { kind, key, neighbor, balance } = paymentDraft;
+  const amount = kind === 'full' ? balance : parsePaymentAmount(paymentAmount.value);
+  if (kind === 'partial' && (amount <= 0n || amount >= balance)) {
+    showError(get('payment-error'), `Ingresa un monto mayor que $0 y menor que ${money(balance)}.`);
+    paymentAmount.focus();
+    return;
+  }
+
+  showError(get('payment-error'), '');
+  setBusy(true);
+  try {
+    await addPayment(database, { id: entryId(), neighbor, date: today(), kind, amount: amount.toString() }, balance);
+  } catch (error) {
+    if (error instanceof PaymentError) {
+      await refreshRecords().catch(() => {});
+      if (paymentDraft) {
+        paymentDraft.balance = currentBalances.get(key) ?? 0n;
+        renderPaymentDraft();
+      }
+      showError(get('payment-error'), error.message);
+    } else {
+      showError(get('payment-error'), 'No se pudo guardar el pago. Vuelve a intentarlo.');
+    }
+    setBusy(false);
+    return;
+  }
+
+  paymentDialog.close();
+  paymentNeighbor.focus();
+  notify(kind === 'full' ? 'Pago total guardado.' : 'Abono guardado.');
+  try {
+    await refreshRecords();
+  } catch {
+    showError(get('load-error'), 'El pago se guardó. Vuelve a abrir la app para actualizar el historial.');
+  } finally {
+    setBusy(false);
+  }
+});
 
 function syncProducts() {
   const lines = [...productLines.children];
@@ -165,7 +287,7 @@ form.addEventListener('submit', async (event) => {
 
   const date = get('credit-date').value;
   const record = {
-    id: `${Date.now()}-${crypto.randomUUID()}`,
+    id: entryId(),
     neighbor: get('neighbor').value.trim(),
     date,
     items: [...productLines.children].map((line) => ({
@@ -181,8 +303,7 @@ form.addEventListener('submit', async (event) => {
   showError(get('form-error'), '');
   setBusy(true);
   try {
-    const added = await addRecords(database, [record]);
-    if (!added) throw new Error('El identificador ya existe.');
+    await addRecord(database, record);
   } catch {
     showError(get('form-error'), 'No se pudo guardar el fiado. Vuelve a intentarlo.');
     setBusy(false);
@@ -201,6 +322,11 @@ form.addEventListener('submit', async (event) => {
       monthFilter.value = month;
     }
     await refreshRecords();
+    const key = neighborKey(record.neighbor);
+    if (!paymentNeighbor.value) {
+      paymentNeighbor.value = key;
+      renderPaymentControls();
+    }
   } catch {
     showError(get('load-error'), 'El fiado se guardó. Vuelve a abrir la app para actualizar el historial.');
   } finally {
@@ -212,11 +338,19 @@ get('new-credit').addEventListener('click', openEntry);
 get('close-entry').addEventListener('click', closeEntry);
 get('add-product').addEventListener('click', () => addProduct(true));
 monthFilter.addEventListener('change', renderHistory);
+neighborFilter.addEventListener('change', () => {
+  if (neighborFilter.value) {
+    paymentNeighbor.value = neighborFilter.value;
+    renderPaymentControls();
+  }
+  renderHistory();
+});
 get('empty-action').addEventListener('click', (event) => {
   if (event.currentTarget.dataset.action === 'new') {
     openEntry();
   } else {
     monthFilter.value = '';
+    neighborFilter.value = '';
     renderHistory();
     monthFilter.focus();
   }
@@ -231,7 +365,7 @@ get('export-button').addEventListener('click', async () => {
   setBusy(true);
   const status = get('backup-status');
   try {
-    const backup = { version: 1, records: await readRecords(database) };
+    const backup = { version: 2, ...await readLedger(database) };
     const file = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
@@ -267,13 +401,15 @@ importFile.addEventListener('change', async () => {
       return;
     }
 
-    const added = await addRecords(database, incoming);
-    status.textContent = added === 1 ? 'Se importó 1 fiado.' : `Se importaron ${added} fiados.`;
+    const imported = await importLedger(database, incoming);
+    const creditLabel = imported.credits === 1 ? '1 fiado' : `${imported.credits} fiados`;
+    const paymentLabel = imported.payments === 1 ? '1 pago' : `${imported.payments} pagos`;
+    status.textContent = `Importación lista. ${creditLabel} y ${paymentLabel}.`;
     await refreshRecords().catch(() => {
       showError(get('load-error'), 'La copia se importó. Vuelve a abrir la app para actualizar el historial.');
     });
-  } catch {
-    status.textContent = 'No se pudo importar la copia. Vuelve a intentarlo.';
+  } catch (error) {
+    status.textContent = error instanceof PaymentError ? error.message : 'No se pudo importar la copia. Vuelve a intentarlo.';
   } finally {
     setBusy(false);
   }

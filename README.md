@@ -1,6 +1,8 @@
 # Fiados
 
-Cuaderno de almacén para registrar compras fiadas. Cada registro guarda el nombre del vecino, la fecha y los productos con su precio de línea en pesos chilenos. El historial y los indicadores responden al mes seleccionado. La opción «Todos los meses» muestra el total general.
+Cuaderno de almacén para registrar compras fiadas. Cada registro guarda el nombre del vecino, la fecha y los productos con su precio de línea en pesos chilenos. Puedes filtrar el historial por mes y vecino.
+
+En **Abonos y pagos**, selecciona un vecino para consultar su saldo de todos los meses. **Abonar** registra un monto menor al saldo. **Pagar total** confirma el pago de toda la deuda pendiente. Los pagos quedan fechados y aparecen en el historial. Los indicadores de total y cantidad de fiados resumen las compras del período.
 
 ## Uso e instalación
 
@@ -10,7 +12,7 @@ Cuaderno de almacén para registrar compras fiadas. Cada registro guarda el nomb
 
 ## Datos y respaldo
 
-Fiados guarda los registros en IndexedDB dentro del navegador o la app instalada. Cada instalación lleva su propio cuaderno. Usa **Respaldo → Descargar copia** para guardar un archivo JSON en un lugar seguro. Para recuperar o trasladar los registros, usa **Importar copia**. Puedes importar la misma copia varias veces sin duplicar sus fiados.
+Fiados guarda los registros en IndexedDB dentro del navegador o la app instalada. Cada instalación lleva su propio cuaderno. Usa **Respaldo → Descargar copia** para guardar un archivo JSON con los fiados y los pagos. Para recuperar o trasladar los registros, usa **Importar copia**. La app también acepta copias de la primera versión. Puedes importar la misma copia varias veces sin duplicar sus registros.
 
 ## Vista local
 
