@@ -1,8 +1,8 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `fiados-${scope.pathname}-`;
-const cacheName = `${cachePrefix}v3`;
+const cacheName = `${cachePrefix}v4`;
 const shell = [
-  './', './index.html', './styles.css', './app.js', './records.js',
+  './', './index.html', './styles.css', './app.js', './records.js', './backups.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable.png', './icons/apple-touch-icon.png'
 ].map((path) => new URL(path, scope).href);

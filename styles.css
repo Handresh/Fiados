@@ -87,7 +87,7 @@ h1 { font-size: clamp(30px, 3.35vw, 47px); line-height: 1.06; letter-spacing: -.
 .primary:hover:not(:disabled) { background: var(--accent-dark); }
 .secondary { color: var(--accent-dark); background: #f0eeff; border-color: #e8e4fc; }
 .secondary:hover:not(:disabled) { background: #e7e2ff; }
-.heading-actions { display: flex; flex: none; gap: 8px; }
+.heading-actions { display: flex; flex: none; gap: 8px; margin-inline-start: auto; }
 .payment-button { color: #fff; background: #16705d; border-color: #156955; box-shadow: 0 3px 8px #16705d27, inset 0 1px #ffffff22; }
 .payment-button:hover:not(:disabled) { background: #125b4b; }
 
@@ -224,6 +224,7 @@ dialog p { margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 
   .page-heading { gap: 9px; flex-wrap: wrap; margin-bottom: 20px; }
   .page-heading p { margin-top: 7px; font-size: 13px; }
   .page-heading .button { margin-top: 2px; }
+  .heading-actions { width: 100%; justify-content: space-between; }
   .metrics { grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 16px; }
   .metric { gap: 9px; min-height: 70px; padding: 11px; border-radius: 13px; }
   .metric-primary { grid-column: 1 / -1; min-height: 82px; }

@@ -1,8 +1,9 @@
 import {
   addPayment, addRecord, balances, creditTotal, importLedger, maxProducts, money,
-  neighborKey, openDatabase, parseBackup, parsePaymentAmount, parsePrice, PaymentError,
+  neighborKey, openDatabase, parsePaymentAmount, parsePrice, PaymentError,
   readLedger, readableDate, readableMonth, today, validateRecord
 } from './records.js';
+import { parseBackup, serializeBackup } from './backups.js';
 
 const get = (id) => document.getElementById(id);
 const form = get('credit-form');
@@ -367,12 +368,12 @@ get('export-button').addEventListener('click', async () => {
   setBusy(true);
   const status = get('backup-status');
   try {
-    const backup = { version: 2, ...await readLedger(database) };
-    const file = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const backup = serializeBackup(await readLedger(database));
+    const file = new Blob([backup], { type: 'application/xml;charset=UTF-8' });
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `fiados-${today()}.json`;
+    link.download = `fiados-${today()}.xml`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -399,7 +400,7 @@ importFile.addEventListener('change', async () => {
     try {
       incoming = parseBackup(await file.text());
     } catch {
-      status.textContent = 'Selecciona un archivo JSON de respaldo válido de Fiados.';
+      status.textContent = 'Selecciona un respaldo válido de Fiados en XML o JSON.';
       return;
     }
 

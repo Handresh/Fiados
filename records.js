@@ -61,8 +61,7 @@ export function balances(records, payments) {
   return result;
 }
 
-export function parseBackup(text) {
-  const backup = JSON.parse(text);
+export function normalizeBackup(backup) {
   const payments = backup?.version === 1 ? [] : backup?.payments;
   if (![1, 2].includes(backup?.version) || !Array.isArray(backup.records) || !backup.records.every(validateRecord)
     || !Array.isArray(payments) || !payments.every(validatePayment)) {

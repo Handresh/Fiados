@@ -14,7 +14,9 @@ El **Total fiado pendiente** suma el saldo de todos los meses y se reduce con ca
 
 ## Datos y respaldo
 
-Fiados guarda los registros en IndexedDB dentro del navegador o la app instalada. Cada instalación lleva su propio cuaderno. Usa **Respaldo → Descargar copia** para guardar un archivo JSON con los fiados y los pagos. Para recuperar o trasladar los registros, usa **Importar copia**. La app también acepta copias de la primera versión. Puedes importar la misma copia varias veces sin duplicar sus registros.
+Fiados guarda los registros en IndexedDB dentro del navegador o la app instalada. Cada instalación lleva su propio cuaderno. Usa **Respaldo → Descargar XML** para guardar los fiados y pagos en un archivo `fiados-AAAA-MM-DD.xml`. **Importar copia** acepta ese formato y los respaldos JSON de versiones anteriores. Puedes importar la misma copia varias veces sin duplicar sus registros.
+
+El XML usa UTF-8 y contiene `<fiados version="1" moneda="CLP">`, con una sección `<compras>` para los productos fiados y una sección `<pagos>` para abonos y pagos totales. Cada movimiento incluye su identificador y fecha `AAAA-MM-DD`. Los montos se expresan en pesos chilenos enteros. En copias con caracteres de texto incompatibles con XML 1.0, el campo de nombre utiliza el atributo `codificacion="json"` y su contenido es una cadena JSON.
 
 ## Vista local
 

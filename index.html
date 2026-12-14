@@ -173,9 +173,9 @@
   </dialog>
   <dialog id="backup-dialog" aria-labelledby="backup-title">
     <div class="dialog-heading"><h2 id="backup-title">Respaldo de fiados</h2><form method="dialog"><button class="icon-button" aria-label="Cerrar respaldo"><svg><use href="#i-close"/></svg></button></form></div>
-    <p>Descarga una copia de todos tus fiados o recupera los registros de una copia anterior. Los fiados que ya estén guardados se conservarán.</p>
-    <div class="dialog-actions"><button type="button" class="button secondary" id="import-button" disabled>Importar copia</button><button type="button" class="button primary" id="export-button" disabled>Descargar copia</button></div>
-    <input id="import-file" type="file" accept=".json,application/json" hidden>
+    <p>Descarga tus fiados y pagos en XML. Puedes restaurar copias XML y respaldos JSON anteriores.</p>
+    <div class="dialog-actions"><button type="button" class="button secondary" id="import-button" disabled>Importar copia</button><button type="button" class="button primary" id="export-button" disabled>Descargar XML</button></div>
+    <input id="import-file" type="file" accept=".xml,text/xml,application/xml,.json,application/json" hidden>
     <p id="backup-status" class="dialog-status" role="status"></p>
   </dialog>
   <dialog id="install-dialog" aria-labelledby="install-title">
