@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `fiados-${scope.pathname}-`;
-const cacheName = `${cachePrefix}v4`;
+const cacheName = `${cachePrefix}v5`;
 const shell = [
   './', './index.html', './styles.css', './app.js', './records.js', './backups.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
@@ -10,7 +10,11 @@ const assets = new Set(shell);
 
 self.addEventListener('install', (event) => {
   const requests = shell.map((url) => new Request(url, { cache: 'reload' }));
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)));
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(requests);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {

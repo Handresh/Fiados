@@ -439,7 +439,13 @@ get('install-button').addEventListener('click', async () => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {
+  const serviceWorker = navigator.serviceWorker;
+  let hadController = Boolean(serviceWorker.controller);
+  serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) notify('Hay una actualización de Fiados. Recarga la página cuando termines.');
+    hadController = Boolean(serviceWorker.controller);
+  });
+  serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
     notify('El modo sin conexión no está disponible en esta sesión.');
   });
 }

@@ -24,4 +24,4 @@ Desde la carpeta del proyecto, sirve los archivos con `npx --yes serve .` y abre
 
 ## Publicación
 
-GitHub Pages sirve la raíz de la rama `main`. Para publicar cambios en los archivos de la app, incrementa la versión de `cacheName` en `sw.js`. La nueva versión se activa cuando se cierran las pestañas o instancias que siguen usando la anterior.
+GitHub Pages sirve la raíz de la rama `main`. Para publicar cambios en los archivos de la app, incrementa la versión de `cacheName` en `sw.js`. La nueva versión se activa cuando sus archivos terminan de descargarse y se muestra al recargar. La activación no recarga una página que ya está abierta.
