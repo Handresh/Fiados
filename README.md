@@ -16,7 +16,11 @@ El **Total fiado pendiente** suma el saldo de todos los meses y se reduce con ca
 
 ## Datos y respaldo
 
-Fiados guarda los registros en IndexedDB dentro del navegador o la app instalada. Cada instalación lleva su propio cuaderno. Usa **Respaldo → Descargar XML** para guardar los fiados y pagos en un archivo `fiados-AAAA-MM-DD.xml`. **Importar copia** acepta ese formato y los respaldos JSON de versiones anteriores. Puedes importar la misma copia varias veces sin duplicar sus registros.
+En el cuaderno compartido, cada trabajador entra con su propio correo. La cuenta que crea el negocio administra el equipo en **Trabajadores**. El administrador escribe el correo del trabajador y copia el enlace de invitación para compartirlo. El trabajador usa ese correo, lo verifica y acepta la invitación. Los accesos se pueden retirar y cada movimiento conserva el correo de quien lo registró.
+
+Los fiados anotados sin conexión desde una cuenta que ya abrió su cuaderno quedan pendientes en ese dispositivo hasta sincronizarse. Los pagos necesitan conexión para confirmar el saldo vigente. Los permisos, el registro de quién hizo el movimiento y la actualización del saldo se comprueban en Firestore.
+
+El administrador puede usar **Respaldo → Descargar XML** para guardar los fiados y pagos en un archivo `fiados-AAAA-MM-DD.xml`. **Importar copia** acepta ese formato y los respaldos JSON de versiones anteriores. Si guardabas los fiados en la app local, abre Fiados con la cuenta administradora en ese mismo dispositivo y usa **Respaldo → Importar datos de este dispositivo**. Puedes repetir la importación sin duplicar registros.
 
 El XML usa UTF-8 y contiene `<fiados version="1" moneda="CLP">`, con una sección `<compras>` para los productos fiados y una sección `<pagos>` para abonos y pagos totales. Cada movimiento incluye su identificador y fecha `AAAA-MM-DD`. Los montos se expresan en pesos chilenos enteros. En copias con caracteres de texto incompatibles con XML 1.0, el campo de nombre utiliza el atributo `codificacion="json"` y su contenido es una cadena JSON.
 
@@ -24,6 +28,10 @@ El XML usa UTF-8 y contiene `<fiados version="1" moneda="CLP">`, con una secció
 
 Desde la carpeta del proyecto, sirve los archivos con `npx --yes serve .` y abre la dirección local que indica el comando. El service worker requiere HTTPS o localhost.
 
+Para prototipos con datos ficticios, arranca Firebase Authentication y Firestore con `npx firebase-tools emulators:start --project demo-fiados --only auth,firestore`. Sirve la app en localhost y abre la dirección con `?emulador=1`. La consola del emulador muestra los enlaces de verificación de correo.
+
 ## Publicación
 
 GitHub Pages sirve la raíz de la rama `main`. Para publicar cambios en los archivos de la app, incrementa la versión de `cacheName` en `sw.js`. La nueva versión se activa cuando sus archivos terminan de descargarse y se muestra al recargar. La activación no recarga una página que ya está abierta.
+
+El proyecto de producción usa Firebase Authentication por correo y contraseña y Firestore de edición Standard en Santiago, Chile. Las reglas están en `firestore.rules` y se publican con `firebase deploy --only firestore:rules --project fiados-handresh`.

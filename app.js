@@ -4,6 +4,7 @@ import {
   readLedger, readableDate, readableMonth, today, validateRecord
 } from './records.js';
 import { parseBackup, serializeBackup } from './backups.js';
+import { cloudEnabled } from './firebase-config.js';
 
 const get = (id) => document.getElementById(id);
 const form = get('credit-form');
@@ -20,7 +21,9 @@ const neighborInput = get('neighbor');
 const creditPicker = createNeighborPicker(neighborInput, () => showError(get('form-error'), ''));
 const paymentPicker = createNeighborPicker(paymentNeighbor, selectPaymentNeighbor);
 const backupDialog = get('backup-dialog');
-let database;
+let ledger;
+let administrator = false;
+let stopLedger;
 let records = [];
 let payments = [];
 let registeredNeighbors = new Map();
@@ -44,10 +47,10 @@ function showError(element, message) {
 
 function setBusy(busy) {
   writePending = busy;
-  for (const id of ['save-credit', 'import-button', 'export-button']) {
-    get(id).disabled = busy || !database;
+  for (const id of ['save-credit', 'import-button', 'export-button', 'migrate-button', 'open-payments']) {
+    get(id).disabled = busy || !ledger;
   }
-  get('open-payments').disabled = busy || !database;
+  get('session-signout').disabled = busy;
   get('close-entry').disabled = busy;
   renderPaymentControls();
 }
@@ -58,6 +61,14 @@ function entryId() {
 
 function paymentName(kind) {
   return kind === 'full' ? 'Pago total' : 'Abono';
+}
+
+function showActor(parent, record) {
+  if (!record.actorEmail) return;
+  const actor = document.createElement('small');
+  actor.className = 'credit-actor';
+  actor.textContent = `${record.imported ? 'Importado por' : 'Registrado por'} ${record.actorEmail}`;
+  parent.append(actor);
 }
 
 function refreshMonthOptions() {
@@ -100,6 +111,7 @@ function renderHistory() {
       const row = get('payment-template').content.cloneNode(true);
       row.querySelector('.credit-name').textContent = record.neighbor;
       row.querySelector('.credit-meta').textContent = `${readableDate(record.date)} · ${paymentName(record.kind)}`;
+      showActor(row.querySelector('.credit-description'), record);
       row.querySelector('.credit-total').textContent = `−${money(BigInt(record.amount))}`;
       fragment.append(row);
       continue;
@@ -113,6 +125,7 @@ function renderHistory() {
     row.querySelector('.credit-name').textContent = record.neighbor;
     const itemCount = record.items.length === 1 ? '1 producto' : `${record.items.length} productos`;
     row.querySelector('.credit-meta').textContent = `${readableDate(record.date)} · ${itemCount}`;
+    showActor(row.querySelector('.credit-description'), record);
     row.querySelector('.credit-total').textContent = money(creditTotal(record));
 
     const items = row.querySelector('.credit-products');
@@ -139,8 +152,12 @@ function renderHistory() {
 
 async function refreshRecords() {
   const request = ++rendered;
-  const stored = await readLedger(database);
+  const stored = await ledger.readLedger();
   if (request !== rendered) return;
+  applyRecords(stored);
+}
+
+function applyRecords(stored) {
   ({ records, payments } = stored);
   currentBalances = balances(records, payments);
   refreshMonthOptions();
@@ -166,6 +183,7 @@ function renderPaymentControls() {
   let description = '';
   if (paymentDraft && !canPay) description = 'Este vecino no tiene saldo pendiente.';
   if (!paymentDraft && paymentNeighbor.value.trim()) description = 'Elige un vecino registrado del listado.';
+  if (canPay && ledger?.shared && !navigator.onLine) description = 'Conéctate para confirmar el pago con el saldo del negocio.';
   showError(get('payment-description'), description);
   get('payment-options').hidden = !canPay;
   paymentPicker.setDisabled(writePending);
@@ -179,7 +197,7 @@ function renderPaymentControls() {
   paymentAmount.disabled = writePending || !canPay || !partial;
   get('payment-total-field').hidden = partial;
   get('payment-total').textContent = money(balance);
-  get('confirm-payment').disabled = writePending || !canPay;
+  get('confirm-payment').disabled = writePending || !canPay || Boolean(ledger?.shared && !navigator.onLine);
   get('confirm-payment').textContent = !canPay ? 'Confirmar pago' : partial ? 'Confirmar abono' : 'Confirmar pago total';
 }
 
@@ -215,8 +233,9 @@ paymentDialog.addEventListener('cancel', (event) => {
 });
 get('payment-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!database || writePending || !paymentDraft || paymentDraft.balance <= 0n) return;
+  if (!ledger || writePending || !paymentDraft || paymentDraft.balance <= 0n || (ledger.shared && !navigator.onLine)) return;
 
+  const activeLedger = ledger;
   const { kind, key, neighbor, balance } = paymentDraft;
   const amount = kind === 'full' ? balance : parsePaymentAmount(paymentAmount.value);
   if (kind === 'partial' && (amount <= 0n || amount >= balance)) {
@@ -228,10 +247,12 @@ get('payment-form').addEventListener('submit', async (event) => {
   showError(get('payment-error'), '');
   setBusy(true);
   try {
-    await addPayment(database, { id: entryId(), neighbor, date: today(), kind, amount: amount.toString() }, balance);
+    await activeLedger.addPayment({ id: entryId(), neighbor, date: today(), kind, amount: amount.toString() }, balance);
   } catch (error) {
+    if (activeLedger !== ledger) return;
     if (error instanceof PaymentError) {
       await refreshRecords().catch(() => {});
+      if (activeLedger !== ledger) return;
       paymentDraft.balance = currentBalances.get(key) ?? 0n;
       if (paymentDraft.balance === 1n) paymentDraft.kind = 'full';
       showError(get('payment-error'), error.message);
@@ -242,15 +263,18 @@ get('payment-form').addEventListener('submit', async (event) => {
     return;
   }
 
+  if (activeLedger !== ledger) return;
   notify(kind === 'full' ? 'Pago total guardado.' : 'Abono guardado.');
   try {
     await refreshRecords();
   } catch {
     showError(get('load-error'), 'El pago se guardó. Vuelve a abrir la app para actualizar el historial.');
   } finally {
-    setBusy(false);
-    paymentDialog.close();
-    get('open-payments').focus();
+    if (activeLedger === ledger) {
+      setBusy(false);
+      paymentDialog.close();
+      get('open-payments').focus();
+    }
   }
 });
 
@@ -418,8 +442,9 @@ form.addEventListener('input', () => {
 });
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!database || writePending) return;
+  if (!ledger || writePending) return;
 
+  const activeLedger = ledger;
   const date = get('credit-date').value;
   const record = {
     id: entryId(),
@@ -438,16 +463,19 @@ form.addEventListener('submit', async (event) => {
   showError(get('form-error'), '');
   creditPicker.close();
   setBusy(true);
+  let result;
   try {
-    await addRecord(database, record);
+    result = await activeLedger.addRecord(record);
   } catch {
+    if (activeLedger !== ledger) return;
     showError(get('form-error'), 'No se pudo guardar el fiado. Vuelve a intentarlo.');
     setBusy(false);
     return;
   }
 
+  if (activeLedger !== ledger) return;
   resetForm();
-  notify('Fiado guardado.');
+  notify(result?.pending ? 'Fiado guardado en este dispositivo para sincronizar.' : 'Fiado guardado.');
   try {
     if (monthFilter.value) {
       const month = date.slice(0, 7);
@@ -456,13 +484,16 @@ form.addEventListener('submit', async (event) => {
       }
       monthFilter.value = month;
     }
-    await refreshRecords();
+    if (!result?.pending) await refreshRecords();
+    else renderHistory();
   } catch {
     showError(get('load-error'), 'El fiado se guardó. Vuelve a abrir la app para actualizar el historial.');
   } finally {
-    setBusy(false);
-    creditDialog.close();
-    get('new-credit').focus();
+    if (activeLedger === ledger) {
+      setBusy(false);
+      creditDialog.close();
+      get('new-credit').focus();
+    }
   }
 });
 
@@ -486,11 +517,13 @@ get('backup-button').addEventListener('click', () => {
   backupDialog.showModal();
 });
 get('export-button').addEventListener('click', async () => {
-  if (!database || writePending) return;
+  if (!ledger || (ledger.shared && (!administrator || !navigator.onLine)) || writePending) return;
+  const activeLedger = ledger;
   setBusy(true);
   const status = get('backup-status');
   try {
-    const backup = serializeBackup(await readLedger(database));
+    const backup = serializeBackup(await activeLedger.readLedger());
+    if (activeLedger !== ledger) return;
     const file = new Blob([backup], { type: 'application/xml;charset=UTF-8' });
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
@@ -504,7 +537,7 @@ get('export-button').addEventListener('click', async () => {
   } catch {
     status.textContent = 'No se pudo descargar la copia. Vuelve a intentarlo.';
   } finally {
-    setBusy(false);
+    if (activeLedger === ledger) setBusy(false);
   }
 });
 
@@ -513,20 +546,43 @@ get('import-button').addEventListener('click', () => importFile.click());
 importFile.addEventListener('change', async () => {
   const file = importFile.files[0];
   importFile.value = '';
-  if (!file || !database || writePending) return;
+  if (!file) return;
+  await restoreBackup(async () => parseBackup(await file.text()), true);
+});
+
+get('migrate-button').addEventListener('click', () =>
+  restoreBackup(async () => {
+    const local = await openDatabase();
+    try {
+      return await readLedger(local);
+    } finally {
+      local.close();
+    }
+  })
+);
+
+async function restoreBackup(source, fromFile = false) {
+  if (!ledger || (ledger.shared && !administrator) || writePending) return;
   const status = get('backup-status');
+  if (ledger.shared && !navigator.onLine) {
+    status.textContent = 'Conéctate para importar al cuaderno del negocio.';
+    return;
+  }
+  const activeLedger = ledger;
   status.textContent = '';
   setBusy(true);
   try {
     let incoming;
     try {
-      incoming = parseBackup(await file.text());
+      incoming = await source();
     } catch {
-      status.textContent = 'Selecciona un respaldo válido de Fiados en XML o JSON.';
+      status.textContent = fromFile ? 'Selecciona un respaldo válido de Fiados en XML o JSON.' : 'No se pudieron leer los datos del dispositivo.';
       return;
     }
 
-    const imported = await importLedger(database, incoming);
+    if (activeLedger !== ledger) return;
+    const imported = await activeLedger.importLedger(incoming);
+    if (activeLedger !== ledger) return;
     const creditLabel = imported.credits === 1 ? '1 fiado' : `${imported.credits} fiados`;
     const paymentLabel = imported.payments === 1 ? '1 pago' : `${imported.payments} pagos`;
     status.textContent = `Importación lista. ${creditLabel} y ${paymentLabel}.`;
@@ -536,9 +592,9 @@ importFile.addEventListener('change', async () => {
   } catch (error) {
     status.textContent = error instanceof PaymentError ? error.message : 'No se pudo importar la copia. Vuelve a intentarlo.';
   } finally {
-    setBusy(false);
+    if (activeLedger === ledger) setBusy(false);
   }
-});
+}
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
@@ -572,18 +628,90 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-resetForm();
-try {
-  database = await openDatabase();
-  await refreshRecords();
+function clearAccountLedger() {
+  rendered += 1;
+  stopLedger?.();
+  ledger?.close?.();
+  ledger = undefined;
+  administrator = false;
+  paymentDraft = undefined;
+  get('app-shell').hidden = true;
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  clearTimeout(noticeTimer);
+  get('notice').textContent = '';
+  get('backup-status').textContent = '';
+  get('form-error').hidden = true;
+  paymentNeighbor.value = '';
+  neighborFilter.value = '';
+  monthFilter.replaceChildren(new Option('Todos los meses', ''));
+  resetForm();
+  applyRecords({ records: [], payments: [] });
+  showError(get('pending-credits'), '');
   setBusy(false);
-} catch {
-  showError(get('load-error'), 'No se pudo abrir el almacenamiento local. Vuelve a abrir la app o revisa los permisos del navegador.');
+}
+
+function startAccountLedger(shared, businessName, isAdmin, onError, offline = false) {
+  ledger = shared;
+  administrator = isAdmin;
+  get('business-label').textContent = offline ? `${businessName} · Saldos disponibles al volver la conexión` : businessName;
+  get('app-shell').classList.add('shared-workspace');
+  get('privacy-label').textContent = 'Cuaderno compartido';
+  get('team-button').hidden = !isAdmin;
+  get('backup-button').hidden = !isAdmin;
+  get('migrate-button').hidden = !isAdmin;
+  get('session-button').hidden = false;
+  for (const id of ['open-payments', 'ledger-metrics', 'history-panel']) get(id).hidden = true;
+  stopLedger = shared.watch((stored) => {
+    if (ledger !== shared) return;
+    rendered += 1;
+    applyRecords(stored);
+    for (const id of ['open-payments', 'ledger-metrics', 'history-panel']) get(id).hidden = false;
+  }, onError);
+  setBusy(false);
+  shared.flush();
+}
+
+function pendingStatus(count, error) {
+  const pending = count === 1 ? '1 fiado por sincronizar' : `${count} fiados por sincronizar`;
+  showError(get('pending-credits'), count ? pending + (error ? '. Revisa la conexión y vuelve a abrir Fiados.' : '.') : '');
+}
+
+resetForm();
+if (cloudEnabled) {
+  get('account-screen').hidden = false;
+  try {
+    const { connectAccounts } = await import('./accounts.js');
+    connectAccounts({ clear: clearAccountLedger, enter: startAccountLedger, onPending: pendingStatus });
+    navigator.serviceWorker?.ready.then(({ active }) => active?.postMessage('cache-firebase-sdk')).catch(() => {});
+  } catch {
+    get('account-description').textContent = 'No se pudo conectar con el servicio de cuentas. Recarga la app con conexión.';
+  }
+} else {
+  get('app-shell').hidden = false;
+  try {
+    const database = await openDatabase();
+    ledger = {
+      readLedger: () => readLedger(database),
+      addRecord: (record) => addRecord(database, record),
+      addPayment: (payment, expected) => addPayment(database, payment, expected),
+      importLedger: (incoming) => importLedger(database, incoming)
+    };
+    await refreshRecords();
+    setBusy(false);
+  } catch {
+    showError(get('load-error'), 'No se pudo abrir el almacenamiento local. Vuelve a abrir la app o revisa los permisos del navegador.');
+  }
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && database) {
-    refreshRecords().catch(() => showError(get('load-error'), 'No se pudo actualizar el historial.'));
+  if (document.visibilityState === 'visible' && ledger) {
+    if (ledger.shared) ledger.flush();
+    else refreshRecords().catch(() => showError(get('load-error'), 'No se pudo actualizar el historial.'));
   }
 });
+window.addEventListener('online', () => {
+  ledger?.flush?.();
+  renderPaymentControls();
+});
+window.addEventListener('offline', renderPaymentControls);
 

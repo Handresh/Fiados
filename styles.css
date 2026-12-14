@@ -211,6 +211,20 @@ dialog::backdrop { background: #22203966; }
 dialog p { margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
 .dialog-status:empty { display: none; }
+.account-screen { min-height: 100dvh; display: grid; place-items: center; padding: 24px 14px; }
+.account-card { width: min(100%, 460px); padding: clamp(20px, 5vw, 34px); }
+.account-brand { margin: 0 0 24px; }
+.account-card h1 { font-size: clamp(25px, 6vw, 36px); }
+.account-card > p { margin: 12px 0 16px; line-height: 1.5; color: var(--muted); }
+.account-actions { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 9px; align-items: center; }
+.pending-credits { color: #815018 !important; font-size: 13px !important; }
+#invite-form, #invite-share { margin-top: 12px; }
+.team-list { list-style: none; padding: 0; margin: 15px 0 0; }
+.team-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.team-list strong { display: block; overflow-wrap: anywhere; font-size: 13px; }
+.team-list small { color: var(--muted); }
+.team-list .text-button { white-space: nowrap; }
+.credit-actor { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 
 @media (max-width: 1110px) and (min-width: 851px) {
   .shell { grid-template-columns: 175px minmax(0, 1fr); }
@@ -229,6 +243,9 @@ dialog p { margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 
   .brand strong { font-size: 18px; }
   .brand small, .privacy, .nav-link.selected { display: none; }
   .sidebar-bottom { margin: 0; }
+  .shared-workspace .sidebar { flex-wrap: wrap; }
+  .shared-workspace .nav { order: 3; flex: 0 0 100%; display: flex; justify-content: flex-start; }
+  .shared-workspace .nav-link { width: auto; }
   .nav-link { padding-inline: 8px; gap: 5px; font-size: 12px; }
   .nav-link svg { width: 16px; height: 16px; }
   .workspace { padding: 28px 18px max(24px, env(safe-area-inset-bottom)); scroll-margin-top: 72px; }
