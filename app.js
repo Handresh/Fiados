@@ -198,6 +198,7 @@ function selectPaymentNeighbor() {
 
 get('open-payments').addEventListener('click', () => {
   if (neighborFilter.value) paymentNeighbor.value = registeredNeighbors.get(neighborFilter.value);
+  paymentPicker.syncNativeSelection();
   selectPaymentNeighbor();
   paymentDialog.showModal();
 });
@@ -293,8 +294,14 @@ function searchKey(name) {
 
 function createNeighborPicker(input, onValueChange) {
   const toggle = input.parentElement.querySelector('button');
+  const nativeSelect = input.parentElement.querySelector('select');
   const list = get(input.getAttribute('aria-controls'));
   let names = [];
+
+  function syncNativeSelection() {
+    const key = neighborKey(input.value);
+    nativeSelect.value = key === '' ? '' : names.find((name) => neighborKey(name) === key) ?? '';
+  }
 
   function setOpen(open) {
     list.hidden = !open;
@@ -322,17 +329,19 @@ function createNeighborPicker(input, onValueChange) {
     setOpen(options.length > 0);
   }
 
-  function selectOption(option) {
-    input.value = option.textContent;
-    input.focus();
+  function selectName(name) {
+    input.value = name;
+    syncNativeSelection();
     setOpen(false);
     onValueChange();
   }
 
   input.addEventListener('input', () => {
+    syncNativeSelection();
     showOptions();
     onValueChange();
   });
+  nativeSelect.addEventListener('change', () => selectName(nativeSelect.value));
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
     const selected = input.getAttribute('aria-activedescendant');
@@ -351,7 +360,7 @@ function createNeighborPicker(input, onValueChange) {
       options[next].scrollIntoView({ block: 'nearest' });
     } else if (event.key === 'Enter' && selected) {
       event.preventDefault();
-      selectOption(get(selected));
+      selectName(get(selected).textContent);
     } else if (event.key === 'Escape' && !list.hidden) {
       event.preventDefault();
       setOpen(false);
@@ -368,18 +377,28 @@ function createNeighborPicker(input, onValueChange) {
   list.addEventListener('mousedown', (event) => event.preventDefault());
   list.addEventListener('click', ({ target }) => {
     const option = target.closest('[role="option"]');
-    if (option) selectOption(option);
+    if (option) {
+      selectName(option.textContent);
+      input.focus();
+    }
   });
 
   return {
     setNames(values) {
       names = values;
       toggle.hidden = names.length === 0;
+      nativeSelect.parentElement.hidden = toggle.hidden;
+      const placeholder = new Option('Selecciona un vecino', '', true, true);
+      placeholder.disabled = true;
+      nativeSelect.replaceChildren(placeholder, ...names.map((name) => new Option(name, name)));
+      syncNativeSelection();
       if (!list.hidden) showOptions();
     },
+    syncNativeSelection,
     setDisabled(disabled) {
       input.disabled = disabled;
       toggle.disabled = disabled;
+      nativeSelect.disabled = disabled;
       if (disabled) setOpen(false);
     },
     close() {

@@ -123,6 +123,10 @@
         <div class="neighbor-picker">
           <input id="neighbor" name="neighbor" placeholder="Escribe o busca un nombre" maxlength="100" required autocomplete="off" autofocus role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="neighbor-options">
           <button type="button" class="icon-button" id="neighbor-toggle" aria-label="Mostrar vecinos registrados" aria-expanded="false" aria-controls="neighbor-options" hidden><svg><use href="#i-chevron"/></svg></button>
+          <span class="neighbor-native" hidden>
+            <select aria-label="Elegir vecino registrado"></select>
+            <svg aria-hidden="true"><use href="#i-chevron"/></svg>
+          </span>
           <ul id="neighbor-options" role="listbox" aria-label="Vecinos registrados" hidden></ul>
         </div>
       </div>
@@ -150,6 +154,10 @@
         <div class="neighbor-picker">
           <input id="payment-neighbor" name="neighbor" placeholder="Escribe o busca un nombre" maxlength="100" autocomplete="off" autofocus role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="payment-neighbor-options">
           <button type="button" class="icon-button" aria-label="Mostrar vecinos registrados" aria-expanded="false" aria-controls="payment-neighbor-options" hidden><svg><use href="#i-chevron"/></svg></button>
+          <span class="neighbor-native" hidden>
+            <select aria-label="Elegir vecino registrado"></select>
+            <svg aria-hidden="true"><use href="#i-chevron"/></svg>
+          </span>
           <ul id="payment-neighbor-options" role="listbox" aria-label="Vecinos registrados" hidden></ul>
         </div>
       </div>
