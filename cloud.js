@@ -46,12 +46,12 @@ export async function register(email, password) {
   await sendVerification();
 }
 
-export async function createBusiness(name) {
+export async function createBusiness(legalName) {
   const user = auth.currentUser;
   const id = crypto.randomUUID();
   const batch = writeBatch(db);
   const profile = { businessId: id, role: 'admin', email: canonicalEmail(user.email), joinedAt: serverTimestamp(), inviteId: '' };
-  batch.set(shop(id), { name: name.trim(), ownerUid: user.uid, createdAt: serverTimestamp() });
+  batch.set(shop(id), { name: legalName.trim(), ownerUid: user.uid, createdAt: serverTimestamp() });
   batch.set(account(user.uid), profile);
   batch.set(member(id, user.uid), profile);
   await batch.commit();

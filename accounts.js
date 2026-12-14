@@ -117,6 +117,7 @@ export function connectAccounts({ clear, enter, onPending }) {
     get('invite-share').hidden = true;
     inviteForm.reset();
     get('team-list').replaceChildren();
+    get('session-business').textContent = '';
     get('session-details').textContent = '';
   }
 
@@ -137,7 +138,7 @@ export function connectAccounts({ clear, enter, onPending }) {
       if (currentInvitation()) {
         display('invited', 'Unirse al negocio', 'Confirma la invitación para abrir el cuaderno compartido.');
       } else {
-        display('business', 'Crear un negocio', 'Crea el cuaderno del negocio para invitar a tus trabajadores.');
+        display('business', 'Crear un negocio', 'Tus trabajadores verán esta razón social al ingresar al cuaderno.');
       }
       return;
     }
@@ -155,6 +156,7 @@ export function connectAccounts({ clear, enter, onPending }) {
       rememberedBusiness(expectedUser.uid, { businessId: profile.businessId, name: business.name });
       enter(ledger, business.name, profile.role === 'admin', showError);
       if (currentInvitation()?.id === profile.inviteId) history.replaceState(null, '', location.pathname + location.search);
+      get('session-business').textContent = business.name;
       get('session-details').textContent = expectedUser.email + ' · ' + (profile.role === 'admin' ? 'Administrador' : 'Trabajador');
       status(accountStatus);
       display('active', '', '');
@@ -184,6 +186,7 @@ export function connectAccounts({ clear, enter, onPending }) {
         const profile = { businessId: remembered.businessId, role: 'worker' };
         current = { profile, uid: user.uid, offline: true };
         enter(cloud.sharedLedger(profile.businessId, user, onPending), remembered.name, false, showError, true);
+        get('session-business').textContent = remembered.name;
         get('session-details').textContent = user.email + ' · Sin conexión';
         display('active', '', '');
       }
@@ -224,8 +227,13 @@ export function connectAccounts({ clear, enter, onPending }) {
   }, 'No se pudo comprobar la verificación.'));
   get('business-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    const name = get('business-name').value.trim();
-    if (name) action(() => cloud.createBusiness(name), 'No se pudo crear el negocio.');
+    const legalName = get('business-name').value.trim();
+    if (!legalName) {
+      status(accountStatus, 'Ingresa la razón social del negocio.');
+      get('business-name').focus();
+      return;
+    }
+    action(() => cloud.createBusiness(legalName), 'No se pudo crear el negocio.');
   });
   get('accept-invite').addEventListener('click', () => action(async () => {
     const invite = currentInvitation();

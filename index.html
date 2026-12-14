@@ -39,7 +39,9 @@
         <button type="submit" class="button primary save-button" id="account-submit">Ingresar</button>
       </form>
       <form id="business-form" hidden>
-        <label class="field">Nombre del negocio<input id="business-name" maxlength="100" autocomplete="organization" required></label>
+        <label class="field">Razón social del negocio
+          <input id="business-name" maxlength="100" autocomplete="organization" placeholder="Ej. Comercial Los Aromos SpA" required>
+        </label>
         <button type="submit" class="button primary save-button">Crear negocio</button>
       </form>
       <div class="account-actions">
@@ -232,6 +234,7 @@
   </dialog>
   <dialog id="session-dialog" aria-labelledby="session-title">
     <div class="dialog-heading"><h2 id="session-title">Cuenta</h2><form method="dialog"><button class="icon-button" aria-label="Cerrar cuenta"><svg><use href="#i-close"/></svg></button></form></div>
+    <p><strong>Razón social</strong> <span id="session-business"></span></p>
     <p id="session-details"></p>
     <div class="dialog-actions"><button type="button" class="button secondary" id="session-signout">Cerrar sesión</button></div>
     <p id="session-status" role="status"></p>
