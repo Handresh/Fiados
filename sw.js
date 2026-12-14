@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `fiados-${scope.pathname}-`;
-const cacheName = `${cachePrefix}v2`;
+const cacheName = `${cachePrefix}v3`;
 const shell = [
   './', './index.html', './styles.css', './app.js', './records.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',

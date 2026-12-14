@@ -12,6 +12,8 @@ const neighborFilter = get('neighbor-filter');
 const paymentNeighbor = get('payment-neighbor');
 const paymentDialog = get('payment-dialog');
 const paymentAmount = get('payment-amount');
+const partialPayment = get('partial-payment');
+const fullPayment = get('full-payment');
 const entry = get('entry');
 const backupDialog = get('backup-dialog');
 const mobile = matchMedia('(max-width: 850px)');
@@ -41,6 +43,7 @@ function setBusy(busy) {
   for (const id of ['save-credit', 'import-button', 'export-button']) {
     get(id).disabled = busy || !database;
   }
+  get('open-payments').disabled = busy || !database;
   renderPaymentControls();
 }
 
@@ -75,7 +78,11 @@ function renderHistory() {
   const visible = visibleCredits.concat(payments.filter(matches));
   visible.sort((first, second) => second.date.localeCompare(first.date) || second.id.localeCompare(first.id));
 
-  get('total-credit').textContent = money(visibleCredits.reduce((total, record) => total + BigInt(creditTotal(record)), 0n));
+  const outstanding = selectedNeighbor
+    ? currentBalances.get(selectedNeighbor) ?? 0n
+    : [...currentBalances.values()].reduce((total, balance) => total + balance, 0n);
+  get('total-credit').textContent = money(outstanding);
+  get('period-credit').textContent = money(visibleCredits.reduce((total, record) => total + BigInt(creditTotal(record)), 0n));
   get('credit-count').textContent = visibleCredits.length;
   get('neighbor-count').textContent = new Set(visible.map(({ neighbor }) => neighborKey(neighbor))).size;
 
@@ -146,50 +153,58 @@ async function refreshRecords() {
 }
 
 function renderPaymentControls() {
-  const key = paymentNeighbor.value;
-  const balance = currentBalances.get(key) ?? 0n;
-  get('payment-balance').textContent = key ? money(balance) : '—';
-  get('partial-payment').disabled = !database || writePending || balance <= 1n;
-  get('full-payment').disabled = !database || writePending || balance <= 0n;
-  get('confirm-payment').disabled = writePending || !paymentDraft
-    || paymentDraft.balance <= (paymentDraft.kind === 'full' ? 0n : 1n);
+  const balance = paymentDraft?.balance ?? 0n;
+  const canPay = balance > 0n;
+  const partial = paymentDraft?.kind !== 'full';
+  get('payment-balance').textContent = paymentDraft ? money(balance) : '—';
+  showError(get('payment-description'), paymentDraft && !canPay ? 'Este vecino no tiene saldo pendiente.' : '');
+  get('payment-options').hidden = !canPay;
+  paymentNeighbor.disabled = writePending;
+  get('close-payment').disabled = writePending;
+  partialPayment.disabled = writePending || balance <= 1n;
+  fullPayment.disabled = writePending || !canPay;
+  partialPayment.checked = partial;
+  fullPayment.checked = !partial;
+  get('payment-amount-field').hidden = !partial;
+  paymentAmount.required = canPay && partial;
+  paymentAmount.disabled = writePending || !canPay || !partial;
+  get('payment-total-field').hidden = partial;
+  get('payment-total').textContent = money(balance);
+  get('confirm-payment').disabled = writePending || !canPay;
+  get('confirm-payment').textContent = !canPay ? 'Confirmar pago' : partial ? 'Confirmar abono' : 'Confirmar pago total';
 }
 
-function renderPaymentDraft() {
-  const { kind, neighbor, balance } = paymentDraft;
-  const partial = kind === 'partial';
-  get('payment-title').textContent = partial ? 'Registrar abono' : 'Pagar total';
-  get('payment-description').textContent = partial
-    ? `${neighbor} tiene un saldo de ${money(balance)}. Ingresa un monto menor al saldo.`
-    : `Confirma el pago de ${money(balance)} para saldar la deuda de ${neighbor}.`;
-  get('payment-amount-field').hidden = !partial;
-  paymentAmount.required = partial;
-  paymentAmount.disabled = !partial;
-  get('confirm-payment').textContent = partial ? 'Guardar abono' : 'Confirmar pago total';
+function selectPaymentNeighbor() {
+  const key = paymentNeighbor.value;
+  const balance = currentBalances.get(key) ?? 0n;
+  paymentDraft = key ? {
+    key, balance, neighbor: paymentNeighbor.selectedOptions[0].text,
+    kind: balance === 1n ? 'full' : 'partial'
+  } : undefined;
+  paymentAmount.value = '';
+  showError(get('payment-error'), '');
   renderPaymentControls();
 }
 
-function openPayment(kind) {
-  const key = paymentNeighbor.value;
-  paymentDraft = { kind, key, neighbor: paymentNeighbor.selectedOptions[0].text, balance: currentBalances.get(key) };
-  paymentAmount.value = '';
-  showError(get('payment-error'), '');
-  renderPaymentDraft();
+get('open-payments').addEventListener('click', () => {
+  if (neighborFilter.value) paymentNeighbor.value = neighborFilter.value;
+  selectPaymentNeighbor();
   paymentDialog.showModal();
-  if (kind === 'partial') paymentAmount.focus();
-}
-
-paymentNeighbor.addEventListener('change', renderPaymentControls);
-get('partial-payment').addEventListener('click', () => openPayment('partial'));
-get('full-payment').addEventListener('click', () => openPayment('full'));
+});
+paymentNeighbor.addEventListener('change', selectPaymentNeighbor);
+get('payment-form').addEventListener('change', ({ target }) => {
+  if (target.name !== 'payment-kind' || !paymentDraft) return;
+  paymentDraft.kind = target.value;
+  showError(get('payment-error'), '');
+  renderPaymentControls();
+});
 paymentAmount.addEventListener('input', () => showError(get('payment-error'), ''));
-paymentDialog.addEventListener('close', () => {
-  paymentDraft = undefined;
-  if (!document.activeElement || document.activeElement === document.body) paymentNeighbor.focus();
+paymentDialog.addEventListener('cancel', (event) => {
+  if (writePending) event.preventDefault();
 });
 get('payment-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!database || writePending || !paymentDraft) return;
+  if (!database || writePending || !paymentDraft || paymentDraft.balance <= 0n) return;
 
   const { kind, key, neighbor, balance } = paymentDraft;
   const amount = kind === 'full' ? balance : parsePaymentAmount(paymentAmount.value);
@@ -206,10 +221,8 @@ get('payment-form').addEventListener('submit', async (event) => {
   } catch (error) {
     if (error instanceof PaymentError) {
       await refreshRecords().catch(() => {});
-      if (paymentDraft) {
-        paymentDraft.balance = currentBalances.get(key) ?? 0n;
-        renderPaymentDraft();
-      }
+      paymentDraft.balance = currentBalances.get(key) ?? 0n;
+      if (paymentDraft.balance === 1n) paymentDraft.kind = 'full';
       showError(get('payment-error'), error.message);
     } else {
       showError(get('payment-error'), 'No se pudo guardar el pago. Vuelve a intentarlo.');
@@ -218,8 +231,6 @@ get('payment-form').addEventListener('submit', async (event) => {
     return;
   }
 
-  paymentDialog.close();
-  paymentNeighbor.focus();
   notify(kind === 'full' ? 'Pago total guardado.' : 'Abono guardado.');
   try {
     await refreshRecords();
@@ -227,6 +238,8 @@ get('payment-form').addEventListener('submit', async (event) => {
     showError(get('load-error'), 'El pago se guardó. Vuelve a abrir la app para actualizar el historial.');
   } finally {
     setBusy(false);
+    paymentDialog.close();
+    get('open-payments').focus();
   }
 });
 
@@ -322,11 +335,6 @@ form.addEventListener('submit', async (event) => {
       monthFilter.value = month;
     }
     await refreshRecords();
-    const key = neighborKey(record.neighbor);
-    if (!paymentNeighbor.value) {
-      paymentNeighbor.value = key;
-      renderPaymentControls();
-    }
   } catch {
     showError(get('load-error'), 'El fiado se guardó. Vuelve a abrir la app para actualizar el historial.');
   } finally {
@@ -338,13 +346,7 @@ get('new-credit').addEventListener('click', openEntry);
 get('close-entry').addEventListener('click', closeEntry);
 get('add-product').addEventListener('click', () => addProduct(true));
 monthFilter.addEventListener('change', renderHistory);
-neighborFilter.addEventListener('change', () => {
-  if (neighborFilter.value) {
-    paymentNeighbor.value = neighborFilter.value;
-    renderPaymentControls();
-  }
-  renderHistory();
-});
+neighborFilter.addEventListener('change', renderHistory);
 get('empty-action').addEventListener('click', (event) => {
   if (event.currentTarget.dataset.action === 'new') {
     openEntry();
