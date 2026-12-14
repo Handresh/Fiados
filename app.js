@@ -27,6 +27,7 @@ let stopLedger;
 let records = [];
 let payments = [];
 let registeredNeighbors = new Map();
+let workerNames = new Map();
 let currentBalances = new Map();
 let paymentDraft;
 let rendered = 0;
@@ -64,10 +65,11 @@ function paymentName(kind) {
 }
 
 function showActor(parent, record) {
-  if (!record.actorEmail) return;
+  const name = workerNames.get(record.actorUid) ?? record.actorEmail;
+  if (!name) return;
   const actor = document.createElement('small');
   actor.className = 'credit-actor';
-  actor.textContent = `${record.imported ? 'Importado por' : 'Registrado por'} ${record.actorEmail}`;
+  actor.textContent = `${record.imported ? 'Importado por' : 'Registrado por'} ${name}`;
   parent.append(actor);
 }
 
@@ -633,6 +635,7 @@ function clearAccountLedger() {
   stopLedger?.();
   ledger?.close?.();
   ledger = undefined;
+  workerNames = new Map();
   administrator = false;
   paymentDraft = undefined;
   get('app-shell').hidden = true;
@@ -681,7 +684,15 @@ if (cloudEnabled) {
   get('account-screen').hidden = false;
   try {
     const { connectAccounts } = await import('./accounts.js');
-    connectAccounts({ clear: clearAccountLedger, enter: startAccountLedger, onPending: pendingStatus });
+    connectAccounts({
+      clear: clearAccountLedger,
+      enter: startAccountLedger,
+      onPending: pendingStatus,
+      onNames(names) {
+        workerNames = names;
+        renderHistory();
+      }
+    });
     navigator.serviceWorker?.ready.then(({ active }) => active?.postMessage('cache-firebase-sdk')).catch(() => {});
   } catch {
     get('account-description').textContent = 'No se pudo conectar con el servicio de cuentas. Recarga la app con conexión.';

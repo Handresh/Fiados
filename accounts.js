@@ -4,6 +4,9 @@ import { firebaseConfig, useEmulators } from './firebase-config.js';
 const get = (id) => document.getElementById(id);
 const accountStatus = get('account-status');
 const accountForm = get('account-form');
+const accountName = get('account-name');
+const sessionName = get('session-name');
+const sessionStatus = get('session-status');
 const teamStatus = get('team-status');
 const teamDialog = get('team-dialog');
 const inviteForm = get('invite-form');
@@ -58,9 +61,10 @@ function rememberedBusiness(uid, value) {
   }
 }
 
-export function connectAccounts({ clear, enter, onPending }) {
+export function connectAccounts({ clear, enter, onPending, onNames }) {
   let user;
   let stopAccount;
+  let stopNames;
   let current;
   let started = 0;
   let signUp = Boolean(currentInvitation());
@@ -68,6 +72,9 @@ export function connectAccounts({ clear, enter, onPending }) {
   let teamBusy = false;
   let teamLoad = 0;
   let lastUser;
+  let ownName = '';
+  let namesReady = false;
+  let nameSaving = false;
 
   function display(state, title, description) {
     get('account-screen').hidden = state === 'active';
@@ -75,6 +82,8 @@ export function connectAccounts({ clear, enter, onPending }) {
     get('account-title').textContent = title;
     get('account-description').textContent = description;
     accountForm.hidden = state !== 'auth';
+    get('account-name-field').hidden = !signUp;
+    accountName.required = signUp;
     get('toggle-account').hidden = state !== 'auth';
     get('reset-password').hidden = state !== 'auth' || signUp;
     get('business-form').hidden = state !== 'business';
@@ -112,6 +121,13 @@ export function connectAccounts({ clear, enter, onPending }) {
 
   function stopBusiness() {
     current = undefined;
+    stopNames?.();
+    stopNames = undefined;
+    ownName = '';
+    namesReady = false;
+    nameSaving = false;
+    sessionName.value = '';
+    status(sessionStatus);
     clear();
     get('invite-url').value = '';
     get('invite-share').hidden = true;
@@ -119,6 +135,32 @@ export function connectAccounts({ clear, enter, onPending }) {
     get('team-list').replaceChildren();
     get('session-business').textContent = '';
     get('session-details').textContent = '';
+  }
+
+  function nameControls() {
+    const editable = Boolean(current && !current.offline && namesReady && navigator.onLine && !nameSaving);
+    sessionName.disabled = !editable;
+    get('session-save-name').disabled = !editable;
+  }
+
+  function observeNames(session, expectedUser) {
+    stopNames = cloud.watchWorkerNames(session.profile.businessId, (names) => {
+      if (current !== session) return;
+      const previous = ownName;
+      ownName = names.get(session.uid) ?? '';
+      namesReady = true;
+      if (sessionName.value === previous) sessionName.value = ownName;
+      onNames(names);
+      nameControls();
+    }, () => {
+      if (current !== session) return;
+      namesReady = false;
+      nameControls();
+      status(sessionStatus, 'No se pudo cargar tu nombre. Vuelve a abrir Fiados con conexión.');
+    });
+    cloud.initializeWorkerName(session.profile.businessId, expectedUser).catch(() => {
+      if (current === session && !ownName) status(sessionStatus, 'Puedes completar tu nombre en esta ventana.');
+    });
   }
 
   function showError(error) {
@@ -155,6 +197,7 @@ export function connectAccounts({ clear, enter, onPending }) {
       current = { profile, uid: expectedUser.uid };
       rememberedBusiness(expectedUser.uid, { businessId: profile.businessId, name: business.name });
       enter(ledger, business.name, profile.role === 'admin', showError);
+      observeNames(current, expectedUser);
       if (currentInvitation()?.id === profile.inviteId) history.replaceState(null, '', location.pathname + location.search);
       get('session-business').textContent = business.name;
       get('session-details').textContent = expectedUser.email + ' · ' + (profile.role === 'admin' ? 'Administrador' : 'Trabajador');
@@ -197,6 +240,7 @@ export function connectAccounts({ clear, enter, onPending }) {
       });
     }
     if (!sameUser && !user) get('account-email').value = '';
+    if (!sameUser && !user) accountName.value = '';
   }
 
   get('toggle-account').addEventListener('click', () => {
@@ -209,7 +253,13 @@ export function connectAccounts({ clear, enter, onPending }) {
     event.preventDefault();
     const email = get('account-email').value;
     const password = get('account-password').value;
-    action(() => signUp ? cloud.register(email, password) : cloud.signIn(email, password), 'No se pudo abrir la cuenta.');
+    const name = accountName.value.trim();
+    if (signUp && !name) {
+      status(accountStatus, 'Ingresa tu nombre.');
+      accountName.focus();
+      return;
+    }
+    action(() => signUp ? cloud.register(email, password, name) : cloud.signIn(email, password), 'No se pudo abrir la cuenta.');
   });
   get('reset-password').addEventListener('click', () => action(async () => {
     const email = get('account-email');
@@ -241,7 +291,42 @@ export function connectAccounts({ clear, enter, onPending }) {
   }, 'No se pudo aceptar la invitación.'));
   get('account-signout').addEventListener('click', () => action(cloud.logOut, 'No se pudo cerrar la sesión.'));
   get('account-retry').addEventListener('click', () => observe(cloud.auth.currentUser));
-  get('session-button').addEventListener('click', () => get('session-dialog').showModal());
+  get('session-button').addEventListener('click', () => {
+    if (!nameSaving) sessionName.value = ownName;
+    status(sessionStatus, navigator.onLine ? '' : 'Conéctate para editar tu nombre.');
+    nameControls();
+    get('session-dialog').showModal();
+  });
+  get('session-name-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!current || sessionName.disabled) return;
+    const name = sessionName.value.trim();
+    if (!name) {
+      status(sessionStatus, 'Ingresa tu nombre.');
+      sessionName.focus();
+      return;
+    }
+    const session = current;
+    nameSaving = true;
+    nameControls();
+    status(sessionStatus);
+    try {
+      await cloud.saveWorkerName(session.profile.businessId, session.uid, name);
+      if (current === session) {
+        sessionName.value = name;
+        status(sessionStatus, 'Nombre guardado.');
+      }
+    } catch (error) {
+      if (current === session) status(sessionStatus, message(error, 'No se pudo guardar el nombre.'));
+    } finally {
+      if (current === session) {
+        nameSaving = false;
+        nameControls();
+      }
+    }
+  });
+  window.addEventListener('online', nameControls);
+  window.addEventListener('offline', nameControls);
   get('session-signout').addEventListener('click', async () => {
     try {
       await cloud.logOut();

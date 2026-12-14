@@ -34,6 +34,7 @@
       <h1 id="account-title">Cuaderno compartido</h1>
       <p id="account-description">Conectando con Fiados…</p>
       <form id="account-form" hidden>
+        <label class="field" id="account-name-field" hidden>Nombre completo<input id="account-name" maxlength="100" autocomplete="name"></label>
         <label class="field">Correo electrónico<input id="account-email" type="email" maxlength="254" autocomplete="username" required></label>
         <label class="field">Contraseña<input id="account-password" type="password" autocomplete="current-password" minlength="6" required></label>
         <button type="submit" class="button primary save-button" id="account-submit">Ingresar</button>
@@ -236,6 +237,10 @@
     <div class="dialog-heading"><h2 id="session-title">Cuenta</h2><form method="dialog"><button class="icon-button" aria-label="Cerrar cuenta"><svg><use href="#i-close"/></svg></button></form></div>
     <p><strong>Razón social</strong> <span id="session-business"></span></p>
     <p id="session-details"></p>
+    <form id="session-name-form" class="session-name-form">
+      <label class="field">Nombre que aparece en el historial<input id="session-name" maxlength="100" autocomplete="name" required></label>
+      <button type="submit" class="button primary" id="session-save-name">Guardar nombre</button>
+    </form>
     <div class="dialog-actions"><button type="button" class="button secondary" id="session-signout">Cerrar sesión</button></div>
     <p id="session-status" role="status"></p>
   </dialog>

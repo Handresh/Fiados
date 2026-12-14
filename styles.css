@@ -224,6 +224,7 @@ dialog p { margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 
 .team-list strong { display: block; overflow-wrap: anywhere; font-size: 13px; }
 .team-list small { color: var(--muted); }
 .team-list .text-button { white-space: nowrap; }
+.session-name-form { margin-top: 16px; }
 .credit-actor { display: block; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 
 @media (max-width: 1110px) and (min-width: 851px) {

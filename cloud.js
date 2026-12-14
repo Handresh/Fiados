@@ -3,7 +3,7 @@ import {
   createUserWithEmailAndPassword, deleteDoc, doc, getDocFromServer, getDocsFromServer, initializeApp,
   initializeAuth, initializeFirestore, memoryLocalCache, onAuthStateChanged, onSnapshot, reload,
   runTransaction, sendEmailVerification, sendPasswordResetEmail, serverTimestamp, setDoc, signInWithEmailAndPassword,
-  signOut, writeBatch
+  signOut, updateProfile, writeBatch
 } from './firebase-sdk.js';
 import { firebaseConfig, useEmulators } from './firebase-config.js';
 import { balances, creditTotal, neighborKey, PaymentError } from './records.js';
@@ -22,6 +22,7 @@ const account = (uid) => doc(db, 'accounts', uid);
 const shop = (bid) => doc(db, 'businesses', bid);
 const member = (bid, uid) => doc(shop(bid), 'members', uid);
 const invitation = (bid, id) => doc(shop(bid), 'invites', id);
+const workerName = (bid, uid) => doc(shop(bid), 'workerNames', uid);
 const canonicalEmail = (email) => email.trim().toLowerCase();
 const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
 
@@ -41,10 +42,31 @@ export async function verifySession() {
   return user.emailVerified;
 }
 
-export async function register(email, password) {
-  await createUserWithEmailAndPassword(auth, canonicalEmail(email), password);
+export async function register(email, password, name) {
+  const { user } = await createUserWithEmailAndPassword(auth, canonicalEmail(email), password);
+  await updateProfile(user, { displayName: name });
   await sendVerification();
 }
+
+export function watchWorkerNames(bid, update, error) {
+  return onSnapshot(collection(shop(bid), 'workerNames'), { includeMetadataChanges: true }, (snapshot) => {
+    if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+      update(new Map(snapshot.docs.map((entry) => [entry.id, entry.data().name])));
+    }
+  }, error);
+}
+
+export async function initializeWorkerName(bid, user) {
+  const name = user.displayName?.trim();
+  if (!name || name.length > 100) return;
+  const ref = workerName(bid, user.uid);
+  await runTransaction(db, async (transaction) => {
+    if (!(await transaction.get(ref)).exists()) transaction.set(ref, { name });
+  });
+}
+
+export const saveWorkerName = (bid, uid, name) =>
+  runTransaction(db, async (transaction) => transaction.set(workerName(bid, uid), { name }));
 
 export async function createBusiness(legalName) {
   const user = auth.currentUser;
@@ -109,8 +131,8 @@ export async function revokeMember(bid, uid) {
 function fromSnapshot(snapshot) {
   const ledger = { records: [], payments: [] };
   for (const row of snapshot.docs) {
-    const { neighbor, date, kind, amount, groups, recordId, actorEmail, imported } = row.data();
-    const base = { id: recordId, neighbor, date, actorEmail, imported };
+    const { neighbor, date, kind, amount, groups, recordId, actorUid, actorEmail, imported } = row.data();
+    const base = { id: recordId, neighbor, date, actorUid, actorEmail, imported };
     if (kind === 'credit') ledger.records.push({ ...base, items: movementItems(groups) });
     else ledger.payments.push({ ...base, kind, amount: String(amount) });
   }

@@ -18,6 +18,8 @@ El **Total fiado pendiente** suma el saldo de todos los meses y se reduce con ca
 
 Al crear el negocio, registra su razón social. En el cuaderno compartido, cada trabajador entra con su propio correo y ve la razón social del negocio al que pertenece. La cuenta que crea el negocio administra el equipo en **Trabajadores**. El administrador escribe el correo del trabajador y copia el enlace de invitación para compartirlo. El trabajador usa ese correo, lo verifica y acepta la invitación. Los accesos se pueden retirar y cada movimiento conserva el correo de quien lo registró.
 
+En **Cuenta**, cada persona puede editar el nombre que se muestra junto a sus fiados y pagos, incluidos los registros anteriores. Mientras un trabajador no tenga nombre registrado, el historial muestra su correo.
+
 Los fiados anotados sin conexión desde una cuenta que ya abrió su cuaderno quedan pendientes en ese dispositivo hasta sincronizarse. Los pagos necesitan conexión para confirmar el saldo vigente. Los permisos, el registro de quién hizo el movimiento y la actualización del saldo se comprueban en Firestore.
 
 El administrador puede usar **Respaldo → Descargar XML** para guardar los fiados y pagos en un archivo `fiados-AAAA-MM-DD.xml`. **Importar copia** acepta ese formato y los respaldos JSON de versiones anteriores. Si guardabas los fiados en la app local, abre Fiados con la cuenta administradora en ese mismo dispositivo y usa **Respaldo → Importar datos de este dispositivo**. Puedes repetir la importación sin duplicar registros.
