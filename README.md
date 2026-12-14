@@ -2,6 +2,8 @@
 
 Cuaderno de almacén para registrar compras fiadas. Cada registro guarda el nombre del vecino, la fecha y los productos con su precio de línea en pesos chilenos. Puedes filtrar el historial por mes y vecino.
 
+En **Nuevo fiado**, escribe el nombre de un vecino nuevo o elige uno ya registrado del desplegable. Puedes buscar nombres sin escribir los acentos.
+
 En **Pagos**, junto a **Nuevo fiado**, selecciona un vecino para ver lo que adeuda. Elige **Abono** para ingresar un monto menor al saldo o **Pago total** para completar el monto automáticamente. Los pagos quedan fechados y aparecen en el historial.
 
 El **Total fiado pendiente** suma el saldo de todos los meses y se reduce con cada pago. Si filtras por vecino, muestra solo su saldo. El filtro de mes cambia los movimientos y el importe de las compras fiadas que aparecen en el historial.

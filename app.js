@@ -15,12 +15,15 @@ const paymentDialog = get('payment-dialog');
 const paymentAmount = get('payment-amount');
 const partialPayment = get('partial-payment');
 const fullPayment = get('full-payment');
-const entry = get('entry');
+const creditDialog = get('credit-dialog');
+const neighborInput = get('neighbor');
+const neighborToggle = get('neighbor-toggle');
+const neighborOptions = get('neighbor-options');
 const backupDialog = get('backup-dialog');
-const mobile = matchMedia('(max-width: 850px)');
 let database;
 let records = [];
 let payments = [];
+let neighborNames = [];
 let currentBalances = new Map();
 let paymentDraft;
 let rendered = 0;
@@ -45,6 +48,7 @@ function setBusy(busy) {
     get(id).disabled = busy || !database;
   }
   get('open-payments').disabled = busy || !database;
+  get('close-entry').disabled = busy;
   renderPaymentControls();
 }
 
@@ -142,7 +146,9 @@ async function refreshRecords() {
   refreshMonthOptions();
   const neighbors = new Map(records.map(({ neighbor }) => [neighborKey(neighbor), neighbor]));
   const sorted = [...neighbors].sort((a, b) => a[1].localeCompare(b[1], 'es-CL'));
-  get('neighbor-names').replaceChildren(...sorted.map(([, name]) => new Option(name)));
+  neighborNames = sorted.map(([, name]) => name);
+  neighborToggle.hidden = neighborNames.length === 0;
+  if (!neighborOptions.hidden) showNeighborOptions();
   for (const [select, placeholder] of [[neighborFilter, 'Todos los vecinos'], [paymentNeighbor, 'Selecciona un vecino']]) {
     const value = select.value;
     select.replaceChildren(new Option(placeholder, ''), ...sorted.map(([key, name]) => new Option(name, key)));
@@ -278,18 +284,86 @@ function resetForm() {
   addProduct();
 }
 
-function openEntry() {
-  entry.classList.add('is-open');
-  requestAnimationFrame(() => {
-    entry.scrollIntoView({ block: 'nearest' });
-    get('neighbor').focus({ preventScroll: true });
-  });
+function setNeighborOptionsOpen(open) {
+  neighborOptions.hidden = !open;
+  neighborInput.setAttribute('aria-expanded', String(open));
+  neighborToggle.setAttribute('aria-expanded', String(open));
+  neighborToggle.setAttribute('aria-label', open ? 'Ocultar vecinos registrados' : 'Mostrar vecinos registrados');
+  neighborInput.removeAttribute('aria-activedescendant');
 }
 
-function closeEntry() {
-  entry.classList.remove('is-open');
-  if (mobile.matches) get('new-credit').focus();
+function searchKey(name) {
+  return neighborKey(name).normalize('NFD').replace(/\p{M}/gu, '');
 }
+
+function showNeighborOptions(query = neighborInput.value) {
+  const terms = searchKey(query).split(' ');
+  const matches = neighborNames.filter((name) => {
+    const searchable = searchKey(name);
+    return terms.every((term) => searchable.includes(term));
+  });
+  const options = matches.map((name, index) => {
+    const option = document.createElement('li');
+    option.id = `neighbor-option-${index}`;
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+    option.textContent = name;
+    return option;
+  });
+  neighborOptions.replaceChildren(...options);
+  setNeighborOptionsOpen(options.length > 0);
+}
+
+function selectNeighbor(option) {
+  neighborInput.value = option.textContent;
+  neighborInput.focus();
+  setNeighborOptionsOpen(false);
+  showError(get('form-error'), '');
+}
+
+neighborInput.addEventListener('input', () => showNeighborOptions());
+neighborInput.addEventListener('keydown', (event) => {
+  if (event.isComposing) return;
+  const selected = neighborInput.getAttribute('aria-activedescendant');
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (neighborOptions.hidden) showNeighborOptions();
+    if (neighborOptions.hidden) return;
+    const options = [...neighborOptions.children];
+    const index = options.findIndex((option) => option.id === selected);
+    const next = event.key === 'ArrowDown'
+      ? Math.min(index + 1, options.length - 1)
+      : index < 0 ? options.length - 1 : Math.max(0, index - 1);
+    options[index]?.setAttribute('aria-selected', 'false');
+    options[next].setAttribute('aria-selected', 'true');
+    neighborInput.setAttribute('aria-activedescendant', options[next].id);
+    options[next].scrollIntoView({ block: 'nearest' });
+  } else if (event.key === 'Enter' && selected) {
+    event.preventDefault();
+    selectNeighbor(get(selected));
+  } else if (event.key === 'Escape' && !neighborOptions.hidden) {
+    event.preventDefault();
+    setNeighborOptionsOpen(false);
+  }
+});
+neighborInput.addEventListener('blur', () => setNeighborOptionsOpen(false));
+neighborToggle.addEventListener('mousedown', (event) => event.preventDefault());
+neighborToggle.addEventListener('click', () => {
+  const open = !neighborOptions.hidden;
+  neighborInput.focus();
+  if (open) setNeighborOptionsOpen(false);
+  else showNeighborOptions('');
+});
+neighborOptions.addEventListener('mousedown', (event) => event.preventDefault());
+neighborOptions.addEventListener('click', ({ target }) => {
+  const option = target.closest('[role="option"]');
+  if (option) selectNeighbor(option);
+});
+
+creditDialog.addEventListener('cancel', (event) => {
+  if (writePending) event.preventDefault();
+});
+creditDialog.addEventListener('close', () => setNeighborOptionsOpen(false));
 
 form.addEventListener('input', () => {
   showError(get('form-error'), '');
@@ -302,7 +376,7 @@ form.addEventListener('submit', async (event) => {
   const date = get('credit-date').value;
   const record = {
     id: entryId(),
-    neighbor: get('neighbor').value.trim(),
+    neighbor: neighborInput.value.trim(),
     date,
     items: [...productLines.children].map((line) => ({
       name: line.querySelector('.item-name').value.trim(),
@@ -315,6 +389,7 @@ form.addEventListener('submit', async (event) => {
   }
 
   showError(get('form-error'), '');
+  setNeighborOptionsOpen(false);
   setBusy(true);
   try {
     await addRecord(database, record);
@@ -325,7 +400,6 @@ form.addEventListener('submit', async (event) => {
   }
 
   resetForm();
-  closeEntry();
   notify('Fiado guardado.');
   try {
     if (monthFilter.value) {
@@ -340,17 +414,18 @@ form.addEventListener('submit', async (event) => {
     showError(get('load-error'), 'El fiado se guardó. Vuelve a abrir la app para actualizar el historial.');
   } finally {
     setBusy(false);
+    creditDialog.close();
+    get('new-credit').focus();
   }
 });
 
-get('new-credit').addEventListener('click', openEntry);
-get('close-entry').addEventListener('click', closeEntry);
+get('new-credit').addEventListener('click', () => creditDialog.showModal());
 get('add-product').addEventListener('click', () => addProduct(true));
 monthFilter.addEventListener('change', renderHistory);
 neighborFilter.addEventListener('change', renderHistory);
 get('empty-action').addEventListener('click', (event) => {
   if (event.currentTarget.dataset.action === 'new') {
-    openEntry();
+    creditDialog.showModal();
   } else {
     monthFilter.value = '';
     neighborFilter.value = '';
